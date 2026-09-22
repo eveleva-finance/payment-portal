@@ -1,0 +1,129 @@
+// Generates 3 sample invoices as real PDFs with a genuine text layer
+// (not scans), so the extractor in src/lib/extract.ts has something to
+// read. Run with `npm run seed:invoices`.
+
+import fs from 'fs';
+import path from 'path';
+import PDFDocument from 'pdfkit';
+
+const OUT_DIR = path.join(process.cwd(), 'test-invoices');
+const FONT = path.join(process.cwd(), 'assets', 'fonts', 'NotoSans.ttf');
+
+interface Line {
+  text: string;
+  size?: number;
+  gap?: number; // space after, in points
+}
+
+function renderInvoice(fileName: string, lines: Line[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    fs.mkdirSync(OUT_DIR, { recursive: true });
+    const doc = new PDFDocument({ margin: 56 });
+    const dest = path.join(OUT_DIR, fileName);
+    const stream = fs.createWriteStream(dest);
+    doc.pipe(stream);
+    doc.font(FONT);
+
+    for (const line of lines) {
+      doc.fontSize(line.size ?? 11).text(line.text, { lineGap: 2 });
+      if (line.gap) doc.moveDown(line.gap / 12);
+    }
+
+    doc.end();
+    stream.on('finish', () => resolve());
+    stream.on('error', reject);
+  });
+}
+
+async function main() {
+  // 1) US vendor, USD, ABA routing + account number (no IBAN — US domestic wire)
+  await renderInvoice('invoice-1-techsupply-usd.pdf', [
+    { text: 'TechSupply Inc.', size: 18, gap: 4 },
+    { text: '500 Market Street, Suite 900, San Francisco, CA 94105, USA', gap: 12 },
+
+    { text: 'INVOICE', size: 14, gap: 10 },
+
+    { text: 'Invoice Number: INV-2026-1042' },
+    { text: 'Invoice Date: 03/14/2026' },
+    { text: 'Due Date: 04/13/2026', gap: 10 },
+
+    { text: 'Bill To: Provectus LLC, 340 Main Street, Los Angeles, CA, USA', gap: 10 },
+
+    { text: 'From: TechSupply Inc.' },
+    { text: 'Tax ID: 82-1234567', gap: 10 },
+
+    { text: 'Description: Annual license renewal - DevOps monitoring platform, 1 seat pack (50 users)', gap: 14 },
+
+    { text: 'Subtotal: $ 4,000.00' },
+    { text: 'Sales Tax: $ 250.00' },
+    { text: 'Total Due: $ 4,250.00', size: 13, gap: 14 },
+
+    { text: 'Payment details', size: 12, gap: 6 },
+    { text: 'Bank Name: First Continental Bank' },
+    { text: 'Bank Address: 100 Market St, San Francisco, CA 94105, USA' },
+    { text: 'Account Number: 0041239876' },
+    { text: 'Routing Number (ABA): 121000358' },
+    { text: 'SWIFT: FCBKUS6S' },
+  ]);
+
+  // 2) Latvian vendor, EUR, IBAN + SWIFT
+  await renderInvoice('invoice-2-baltic-eur.pdf', [
+    { text: 'Baltic Logistics SIA', size: 18, gap: 4 },
+    { text: 'Balasta dambis 1a, Riga, LV-1048, Latvia', gap: 12 },
+
+    { text: 'INVOICE / RĒĶINS', size: 14, gap: 10 },
+
+    { text: 'Invoice Number: BL-0087/2026' },
+    { text: 'Invoice Date: 15.02.2026' },
+    { text: 'Due Date: 01.03.2026', gap: 10 },
+
+    { text: 'Bill To: Provectus Europe GmbH, Warsaw, Poland', gap: 10 },
+
+    { text: 'Vendor: Baltic Logistics SIA' },
+    { text: 'VAT: LV40103123456', gap: 10 },
+
+    { text: 'Description: Freight forwarding services for the February 2026 shipment batch', gap: 14 },
+
+    { text: 'Total Due: € 7 380,00', size: 13, gap: 14 },
+
+    { text: 'Payment details', size: 12, gap: 6 },
+    { text: 'Bank Name: Swedbank AS' },
+    { text: 'Bank Address: Balasta dambis 1a, Riga, LV-1048, Latvia' },
+    { text: 'IBAN: LV80BANK0000435195001' },
+    { text: 'SWIFT: HABALV22' },
+  ]);
+
+  // 3) Ukrainian vendor, UAH, Ukrainian-language labels, IBAN + MFO
+  await renderInvoice('invoice-3-kyivenergobud-uah.pdf', [
+    { text: 'ТОВ «Київенергобуд»', size: 18, gap: 4 },
+    { text: 'м. Київ, вул. Грушевського, 1', gap: 12 },
+
+    { text: 'РАХУНОК НА ОПЛАТУ', size: 14, gap: 10 },
+
+    { text: 'Номер рахунку-фактури: RB-2026-0356' },
+    { text: 'Дата рахунку: 05.01.2026' },
+    { text: 'Термін оплати: 20.01.2026', gap: 10 },
+
+    { text: 'Замовник: ТОВ «Провектус Україна»', gap: 10 },
+
+    { text: 'Постачальник: ТОВ «Київенергобуд»' },
+    { text: 'Код ЄДРПОУ: 39456781', gap: 10 },
+
+    { text: 'Призначення платежу: Проєктні та будівельні роботи, лютий 2026 (поверх 3, офісний блок Б)', gap: 14 },
+
+    { text: 'Сума до сплати: 128400,00 ₴', size: 13, gap: 14 },
+
+    { text: 'Реквізити для оплати', size: 12, gap: 6 },
+    { text: 'Банк отримувача: АТ КБ «ПриватБанк»' },
+    { text: 'Адреса банку: м. Київ, вул. Грушевського, 1' },
+    { text: 'IBAN: UA903052992990004149123456789' },
+    { text: 'МФО: 305299' },
+  ]);
+
+  console.log(`Готово: 3 тестовых счёта сохранены в ${OUT_DIR}`);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -1,0 +1,58 @@
+import { notFound } from 'next/navigation';
+import { prisma } from '@/lib/db';
+import RequestDetail, { type SerializedRequest, type SerializedEvent } from '@/components/RequestDetail';
+
+export const dynamic = 'force-dynamic';
+
+export default async function RequestPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const request = await prisma.paymentRequest.findUnique({
+    where: { id },
+    include: { events: { orderBy: { seq: 'asc' } } },
+  });
+  if (!request) notFound();
+
+  const events: SerializedEvent[] = request.events.map((e) => ({
+    id: e.id.toString(),
+    seq: e.seq,
+    eventType: e.eventType,
+    fromStatus: e.fromStatus,
+    toStatus: e.toStatus,
+    actor: e.actor,
+    comment: e.comment,
+    changedFields: e.changedFields as Record<string, unknown> | null,
+    occurredAt: e.occurredAt.toISOString(),
+  }));
+
+  const serialized: SerializedRequest = {
+    id: request.id,
+    number: request.number,
+    status: request.status,
+    fileName: request.fileName,
+    fileBytes: request.fileBytes,
+    fileSha256: request.fileSha256,
+    vendorName: request.vendorName,
+    vendorTaxId: request.vendorTaxId,
+    vendorIban: request.vendorIban,
+    vendorAccountNumber: request.vendorAccountNumber,
+    vendorSwift: request.vendorSwift,
+    vendorBankCode: request.vendorBankCode,
+    vendorBankName: request.vendorBankName,
+    vendorBankAddress: request.vendorBankAddress,
+    invoiceNumber: request.invoiceNumber,
+    invoiceDate: request.invoiceDate ? request.invoiceDate.toISOString().slice(0, 10) : null,
+    dueDate: request.dueDate ? request.dueDate.toISOString().slice(0, 10) : null,
+    amount: request.amount ? request.amount.toString() : null,
+    currency: request.currency,
+    description: request.description,
+    extractionConfidence: (request.extractionConfidence as Record<string, number> | null) ?? null,
+    requesterName: request.requesterName,
+    fcName: request.fcName,
+    rejectReason: request.rejectReason,
+    createdAt: request.createdAt.toISOString(),
+    updatedAt: request.updatedAt.toISOString(),
+    events,
+  };
+
+  return <RequestDetail request={serialized} />;
+}
