@@ -1,0 +1,82 @@
+// Payment Request Portal — demo of Phase 1 (invoice-first intake)
+// Simplified subset of payment-request-portal-design.md for a working demo.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RequestStatus {
+  EXTRACTING            // PDF uploaded, text/fields being parsed
+  AWAITING_CONFIRMATION // fields extracted, waiting for requester to review & confirm
+  FC_REVIEW             // confirmed, waiting for Financial Controller check
+  APPROVED               // approved — terminal (happy path)
+  REJECTED                // rejected — terminal
+}
+
+model PaymentRequest {
+  id       String @id @default(uuid())
+  number   Int    @unique @default(autoincrement())
+  status   RequestStatus @default(EXTRACTING)
+
+  // source document
+  fileKey    String
+  fileName   String
+  fileBytes  Int
+  fileSha256 String
+
+  // fields the extractor pre-fills; the requester reviews and can edit every one
+  vendorName          String?
+  vendorTaxId         String?
+  vendorIban          String?
+  vendorAccountNumber String?
+  vendorSwift         String? // SWIFT / BIC
+  vendorBankCode      String? // local rail code where there is no SWIFT: ABA routing number, MFO, sort code...
+  vendorBankName      String?
+  vendorBankAddress   String?
+  invoiceNumber       String?
+  invoiceDate         DateTime? @db.Date
+  dueDate             DateTime? @db.Date
+  amount              Decimal?  @db.Decimal(18, 2)
+  currency            String?
+  description         String?
+
+  // what the extractor originally produced, kept even after the requester edits —
+  // a lightweight stand-in for request_field_provenance in the full design
+  extractionRaw        Json?
+  extractionConfidence Json?
+
+  requesterName String @default("Demo Requester")
+  fcName        String @default("Demo Financial Controller")
+  rejectReason  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  events RequestEvent[]
+
+  @@map("payment_requests")
+}
+
+// Append-only audit journal. A trigger (see migration.sql) blocks UPDATE/DELETE
+// at the database level, mirroring request_events in the full design.
+model RequestEvent {
+  id         BigInt   @id @default(autoincrement())
+  requestId  String
+  request    PaymentRequest @relation(fields: [requestId], references: [id])
+  seq        Int
+  eventType  String
+  fromStatus RequestStatus?
+  toStatus   RequestStatus?
+  actor      String
+  comment    String?
+  changedFields Json?
+  occurredAt DateTime @default(now())
+
+  @@index([requestId, seq])
+  @@map("request_events")
+}
