@@ -18,6 +18,23 @@ enum RequestStatus {
   REJECTED                // rejected — terminal
 }
 
+// Phase 2 (demo slice): what the invoice's bank details look like against
+// the vendor's registry entry, mirroring requests.beneficiary_status in the
+// full design (§3). NEW and MISMATCH gate approval until a Vendor
+// Administrator verifies the beneficiary record (§4/§6a, simplified here
+// to one verification step rather than evidence + a second verifier).
+enum BeneficiaryStatus {
+  NEW      // first payment on file to this vendor
+  MATCHED  // bank details match the vendor's verified, active record
+  MISMATCH // bank details differ from the vendor's last known record
+}
+
+enum ValidationStatus {
+  VALID
+  INVALID
+  NOT_CHECKED // no rail-specific check exists for this record (e.g. neither IBAN nor local code present)
+}
+
 model PaymentRequest {
   id       String @id @default(uuid())
   number   Int    @unique @default(autoincrement())
@@ -54,12 +71,90 @@ model PaymentRequest {
   fcName        String @default("Demo Financial Controller")
   rejectReason  String?
 
+  // Phase 2: set when the request is confirmed, from matching the confirmed
+  // vendor + bank fields against the beneficiary registry.
+  beneficiaryId     String?
+  beneficiary       Beneficiary? @relation(fields: [beneficiaryId], references: [id])
+  beneficiaryStatus BeneficiaryStatus?
+
+  paymentInstruction PaymentInstruction?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   events RequestEvent[]
 
   @@map("payment_requests")
+}
+
+// Phase 2 (demo slice): the payee registry — one row per vendor's bank
+// details, mirroring `beneficiaries` in the full design (§3). Details are
+// never edited in place: a change writes a new row and marks the old one
+// superseded (`active = false`), and the new row starts unverified.
+// Matched by a normalized vendor name rather than a proper contractor_id,
+// since this demo has no contractor/vendor master table of its own.
+model Beneficiary {
+  id         String  @id @default(uuid())
+  vendorKey  String  // normalized (lower-cased, trimmed) vendor name — the match key
+  vendorName String  // display name as last seen on an invoice
+
+  iban              String?
+  accountNumber     String?
+  swift             String?
+  bankCode          String?
+  bankName          String?
+  bankAddress       String?
+
+  active     Boolean   @default(true)
+  verified   Boolean   @default(false)
+  verifiedBy String?
+  verifiedAt DateTime?
+
+  // The record this one replaced, if any. One-to-one self-relation: this
+  // row names its predecessor; the predecessor's `supersededBy` is the
+  // reverse side, set automatically by Prisma.
+  supersedesId String?      @unique
+  supersedes   Beneficiary? @relation("BeneficiarySupersession", fields: [supersedesId], references: [id])
+  supersededBy Beneficiary? @relation("BeneficiarySupersession")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  requests PaymentRequest[]
+
+  @@index([vendorKey, active])
+  @@map("beneficiaries")
+}
+
+// Phase 2 (demo slice): built once a request is approved — a snapshot of
+// everything needed to pay it, so a later change to the beneficiary's
+// bank details can never retroactively alter what was approved. Mirrors
+// `payment_instructions` in the full design (§3), minus per-bank export
+// templates and ISO 20022 assembly, which are out of scope for this demo.
+model PaymentInstruction {
+  id        String         @id @default(uuid())
+  requestId String         @unique
+  request   PaymentRequest @relation(fields: [requestId], references: [id])
+
+  creditorName        String
+  creditorIban        String?
+  creditorAccount     String?
+  creditorSwift       String?
+  creditorBankCode    String?
+  creditorBankName    String?
+  creditorBankAddress String?
+
+  amount   Decimal @db.Decimal(18, 2)
+  currency String
+
+  rail String // 'iban' | 'local' | 'unknown' — which fields identify the account
+
+  validationStatus ValidationStatus @default(NOT_CHECKED)
+  validationErrors Json?
+
+  createdAt DateTime @default(now())
+
+  @@map("payment_instructions")
 }
 
 // Append-only audit journal. A trigger (see migration.sql) blocks UPDATE/DELETE

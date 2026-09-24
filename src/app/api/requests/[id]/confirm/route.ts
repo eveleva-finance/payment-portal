@@ -2,7 +2,8 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
-import { transition, TransitionError } from '@/lib/statemachine';
+import { transition, appendEvent, TransitionError } from '@/lib/statemachine';
+import { matchBeneficiary } from '@/lib/beneficiary';
 
 const EDITABLE_TEXT_FIELDS = [
   'vendorName',
@@ -82,6 +83,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const actor = asNullableString(body.actor) || current.requesterName;
 
+  // Phase 2: match the confirmed vendor + bank fields against the
+  // beneficiary registry before the request reaches the FC's desk.
+  const { beneficiary, status: beneficiaryStatus } = await matchBeneficiary({
+    vendorName: data.vendorName as string,
+    iban: data.vendorIban as string | null,
+    accountNumber: data.vendorAccountNumber as string | null,
+    swift: data.vendorSwift as string | null,
+    bankCode: data.vendorBankCode as string | null,
+    bankName: data.vendorBankName as string | null,
+    bankAddress: data.vendorBankAddress as string | null,
+  });
+  data.beneficiaryId = beneficiary.id;
+  data.beneficiaryStatus = beneficiaryStatus;
+
   try {
     const updated = await transition({
       requestId: id,
@@ -92,6 +107,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       data,
       changedFields: Object.keys(changedFields).length ? changedFields : undefined,
     });
+
+    const beneficiaryComment: Record<typeof beneficiaryStatus, string> = {
+      NEW: 'First payment on file to this vendor — the beneficiary record is not yet verified.',
+      MATCHED: "Bank details match this vendor's verified record.",
+      MISMATCH: "Bank details differ from this vendor's last known record — flagged for verification.",
+    };
+    await appendEvent({
+      requestId: id,
+      eventType: 'beneficiary_matched',
+      actor: 'system',
+      comment: beneficiaryComment[beneficiaryStatus],
+    });
+
     return NextResponse.json(updated);
   } catch (err) {
     if (err instanceof TransitionError) {

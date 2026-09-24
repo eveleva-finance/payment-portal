@@ -2,9 +2,11 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { RequestStatus } from '@prisma/client';
+import type { RequestStatus, BeneficiaryStatus, ValidationStatus } from '@prisma/client';
 import {
   STATUS_LABELS,
+  BENEFICIARY_STATUS_LABELS,
+  VALIDATION_STATUS_LABELS,
   eventLabel,
   formatMoney,
   formatDate,
@@ -50,6 +52,19 @@ export interface SerializedRequest {
   requesterName: string;
   fcName: string;
   rejectReason: string | null;
+  beneficiaryStatus: BeneficiaryStatus | null;
+  beneficiary: {
+    id: string;
+    vendorName: string;
+    verified: boolean;
+    verifiedBy: string | null;
+    verifiedAt: string | null;
+  } | null;
+  paymentInstruction: {
+    rail: string;
+    validationStatus: ValidationStatus;
+    validationErrors: string[] | null;
+  } | null;
   createdAt: string;
   updatedAt: string;
   events: SerializedEvent[];
@@ -132,9 +147,13 @@ export default function RequestDetail({ request }: { request: SerializedRequest 
             <section className="panel">
               <h2>Outcome</h2>
               <p>
-                The request is approved. Within Phase 1 the demo ends here — building the payment instruction and
-                exporting it to the bank belong to the next phases of the design doc.
+                The request is approved. Exporting the payment instruction to the bank belongs to a later phase of
+                the design doc — this demo stops at building and validating it.
               </p>
+              {request.beneficiaryStatus && (
+                <BeneficiaryBanner status={request.beneficiaryStatus} beneficiary={request.beneficiary} />
+              )}
+              {request.paymentInstruction && <PaymentInstructionSummary instruction={request.paymentInstruction} />}
             </section>
           )}
 
@@ -263,6 +282,10 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const needsVerification =
+    (request.beneficiaryStatus === 'NEW' || request.beneficiaryStatus === 'MISMATCH') &&
+    !request.beneficiary?.verified;
+
   async function act(action: 'approve' | 'reject' | 'return') {
     setError(null);
     if ((action === 'reject' || action === 'return') && !comment.trim()) {
@@ -290,6 +313,10 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
     <section className="panel">
       <h2>Financial Controller review</h2>
       {error && <div className="error-banner">{error}</div>}
+      {request.beneficiaryStatus && (
+        <BeneficiaryBanner status={request.beneficiaryStatus} beneficiary={request.beneficiary} />
+      )}
+      {needsVerification && <VerifyBeneficiaryAction requestId={request.id} />}
       <div className="field-row">
         <label htmlFor="fc">Controller</label>
         <input id="fc" type="text" value={actor} onChange={(e) => setActor(e.target.value)} />
@@ -299,7 +326,12 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
         <textarea id="comment" value={comment} onChange={(e) => setComment(e.target.value)} />
       </div>
       <div className="actions">
-        <button className="primary" disabled={busy !== null} onClick={() => act('approve')}>
+        <button
+          className="primary"
+          disabled={busy !== null || needsVerification}
+          title={needsVerification ? 'Verify the beneficiary above before approving' : undefined}
+          onClick={() => act('approve')}
+        >
           {busy === 'approve' ? 'Approving…' : 'Approve'}
         </button>
         <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
@@ -310,6 +342,87 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
         </button>
       </div>
     </section>
+  );
+}
+
+function BeneficiaryBanner({
+  status,
+  beneficiary,
+}: {
+  status: BeneficiaryStatus;
+  beneficiary: SerializedRequest['beneficiary'];
+}) {
+  const noticeClass = status === 'MATCHED' ? 'notice-good' : status === 'MISMATCH' ? 'notice-bad' : 'notice-warn';
+  return (
+    <div className={`notice ${noticeClass}`}>
+      <strong>Beneficiary:</strong> {BENEFICIARY_STATUS_LABELS[status]}
+      {beneficiary?.verified && (
+        <p>
+          Verified by {beneficiary.verifiedBy} on {formatDateTime(beneficiary.verifiedAt)}.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function VerifyBeneficiaryAction({ requestId }: { requestId: string }) {
+  const router = useRouter();
+  const [actor, setActor] = useState('Vendor Administrator');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function verify() {
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/requests/${requestId}/verify-beneficiary`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actor }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to verify the beneficiary');
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="field-row">
+      {error && <div className="error-banner">{error}</div>}
+      <label htmlFor="vendor-admin">Vendor Administrator</label>
+      <div className="row-2">
+        <input id="vendor-admin" type="text" value={actor} onChange={(e) => setActor(e.target.value)} />
+        <button type="button" className="secondary" disabled={busy} onClick={verify}>
+          {busy ? 'Verifying…' : 'Verify beneficiary'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PaymentInstructionSummary({
+  instruction,
+}: {
+  instruction: NonNullable<SerializedRequest['paymentInstruction']>;
+}) {
+  const noticeClass =
+    instruction.validationStatus === 'VALID'
+      ? 'notice-good'
+      : instruction.validationStatus === 'INVALID'
+        ? 'notice-bad'
+        : 'notice-warn';
+  return (
+    <div className={`notice ${noticeClass}`}>
+      <strong>Payment instruction:</strong> {instruction.rail.toUpperCase()} rail ·{' '}
+      {VALIDATION_STATUS_LABELS[instruction.validationStatus]}
+      {instruction.validationErrors && instruction.validationErrors.length > 0 && (
+        <p>{instruction.validationErrors.join('; ')}</p>
+      )}
+    </div>
   );
 }
 

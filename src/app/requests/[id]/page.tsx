@@ -8,7 +8,11 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const request = await prisma.paymentRequest.findUnique({
     where: { id },
-    include: { events: { orderBy: { seq: 'asc' } } },
+    include: {
+      events: { orderBy: { seq: 'asc' } },
+      beneficiary: true,
+      paymentInstruction: true,
+    },
   });
   if (!request) notFound();
 
@@ -49,6 +53,23 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     requesterName: request.requesterName,
     fcName: request.fcName,
     rejectReason: request.rejectReason,
+    beneficiaryStatus: request.beneficiaryStatus,
+    beneficiary: request.beneficiary
+      ? {
+          id: request.beneficiary.id,
+          vendorName: request.beneficiary.vendorName,
+          verified: request.beneficiary.verified,
+          verifiedBy: request.beneficiary.verifiedBy,
+          verifiedAt: request.beneficiary.verifiedAt ? request.beneficiary.verifiedAt.toISOString() : null,
+        }
+      : null,
+    paymentInstruction: request.paymentInstruction
+      ? {
+          rail: request.paymentInstruction.rail,
+          validationStatus: request.paymentInstruction.validationStatus,
+          validationErrors: (request.paymentInstruction.validationErrors as string[] | null) ?? null,
+        }
+      : null,
     createdAt: request.createdAt.toISOString(),
     updatedAt: request.updatedAt.toISOString(),
     events,

@@ -1,4 +1,4 @@
-import type { RequestStatus } from '@prisma/client';
+import type { RequestStatus, BeneficiaryStatus, ValidationStatus } from '@prisma/client';
 
 export const STATUS_LABELS: Record<RequestStatus, string> = {
   EXTRACTING: 'Extracting',
@@ -6,6 +6,18 @@ export const STATUS_LABELS: Record<RequestStatus, string> = {
   FC_REVIEW: 'FC Review',
   APPROVED: 'Approved',
   REJECTED: 'Rejected',
+};
+
+export const BENEFICIARY_STATUS_LABELS: Record<BeneficiaryStatus, string> = {
+  NEW: 'New vendor — not yet verified',
+  MATCHED: "Matches this vendor's verified record",
+  MISMATCH: 'Bank details changed since last payment',
+};
+
+export const VALIDATION_STATUS_LABELS: Record<ValidationStatus, string> = {
+  VALID: 'Valid',
+  INVALID: 'Invalid',
+  NOT_CHECKED: 'No checksum available for this rail',
 };
 
 export const EVENT_LABELS: Record<string, string> = {
@@ -16,6 +28,9 @@ export const EVENT_LABELS: Record<string, string> = {
   approved: 'Request approved',
   rejected: 'Request rejected',
   returned: 'Returned to requester for correction',
+  beneficiary_matched: 'Beneficiary matched against registry',
+  beneficiary_verified: 'Beneficiary verified',
+  payment_instruction_built: 'Payment instruction built',
 };
 
 export function eventLabel(eventType: string): string {

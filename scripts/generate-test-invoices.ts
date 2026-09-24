@@ -120,7 +120,67 @@ async function main() {
     { text: 'МФО: 305299' },
   ]);
 
-  console.log(`Done: 3 test invoices saved to ${OUT_DIR}`);
+  // 4) Same vendor and bank details as invoice 1 — demonstrates the
+  // beneficiary registry's MATCHED status (a routine repeat payment).
+  await renderInvoice('invoice-4-techsupply-usd-repeat.pdf', [
+    { text: 'TechSupply Inc.', size: 18, gap: 4 },
+    { text: '500 Market Street, Suite 900, San Francisco, CA 94105, USA', gap: 12 },
+
+    { text: 'INVOICE', size: 14, gap: 10 },
+
+    { text: 'Invoice Number: INV-2026-1067' },
+    { text: 'Invoice Date: 04/10/2026' },
+    { text: 'Due Date: 05/10/2026', gap: 10 },
+
+    { text: 'Bill To: Provectus LLC, 340 Main Street, Los Angeles, CA, USA', gap: 10 },
+
+    { text: 'From: TechSupply Inc.' },
+    { text: 'Tax ID: 82-1234567', gap: 10 },
+
+    { text: 'Description: Monthly support and maintenance, April 2026', gap: 14 },
+
+    { text: 'Total Due: $ 1,150.00', size: 13, gap: 14 },
+
+    { text: 'Payment details', size: 12, gap: 6 },
+    { text: 'Bank Name: First Continental Bank' },
+    { text: 'Bank Address: 100 Market St, San Francisco, CA 94105, USA' },
+    { text: 'Account Number: 0041239876' },
+    { text: 'Routing Number (ABA): 121000358' },
+    { text: 'SWIFT: FCBKUS6S' },
+  ]);
+
+  // 5) Same vendor as invoice 1, but the bank details have changed to a
+  // different bank in a different country, with a checksum-invalid IBAN —
+  // demonstrates the registry's MISMATCH status (a possible "vendor's
+  // account was compromised" signal) together with the payment
+  // instruction's IBAN checksum validation catching a malformed value.
+  await renderInvoice('invoice-5-techsupply-usd-changed-bank.pdf', [
+    { text: 'TechSupply Inc.', size: 18, gap: 4 },
+    { text: '500 Market Street, Suite 900, San Francisco, CA 94105, USA', gap: 12 },
+
+    { text: 'INVOICE', size: 14, gap: 10 },
+
+    { text: 'Invoice Number: INV-2026-1099' },
+    { text: 'Invoice Date: 05/02/2026' },
+    { text: 'Due Date: 06/02/2026', gap: 10 },
+
+    { text: 'Bill To: Provectus LLC, 340 Main Street, Los Angeles, CA, USA', gap: 10 },
+
+    { text: 'From: TechSupply Inc.' },
+    { text: 'Tax ID: 82-1234567', gap: 10 },
+
+    { text: 'Description: Quarterly support renewal', gap: 14 },
+
+    { text: 'Total Due: $ 3,100.00', size: 13, gap: 14 },
+
+    { text: 'Payment details (updated)', size: 12, gap: 6 },
+    { text: 'Bank Name: Meridian Overseas Bank' },
+    { text: 'Bank Address: 12 Kyriakos Matsis Ave, Nicosia, Cyprus' },
+    { text: 'IBAN: CY21002001950000357001234599' },
+    { text: 'SWIFT: MEROCY2N' },
+  ]);
+
+  console.log(`Done: 5 test invoices saved to ${OUT_DIR}`);
 }
 
 main().catch((err) => {
