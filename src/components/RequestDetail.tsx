@@ -109,7 +109,7 @@ export default function RequestDetail({ request }: { request: SerializedRequest 
   return (
     <>
       <h1>
-        Request #{request.number}{' '}
+        Request <span className="mono">#{request.number}</span>{' '}
         <span className={`status-pill status-${request.status}`}>{STATUS_LABELS[request.status]}</span>
       </h1>
       <p className="lead">
@@ -255,20 +255,30 @@ function ReadOnlyFields({ request }: { request: SerializedRequest }) {
       <h2>Request data</h2>
       <table>
         <tbody>
-          {FIELD_META.map((f) => (
-            <tr key={f.key}>
-              <th>{f.label}</th>
-              <td>
-                {f.key === 'amount'
-                  ? formatMoney(request.amount, request.currency)
-                  : f.key === 'currency'
-                    ? request.currency ?? '—'
-                    : f.key === 'invoiceDate' || f.key === 'dueDate'
-                      ? formatDate(request[f.key])
-                      : (request[f.key] ?? '—')}
-              </td>
-            </tr>
-          ))}
+          {FIELD_META.map((f) => {
+            const monoFields: FieldKey[] = [
+              'amount',
+              'invoiceNumber',
+              'vendorIban',
+              'vendorAccountNumber',
+              'vendorSwift',
+              'vendorBankCode',
+            ];
+            return (
+              <tr key={f.key}>
+                <th>{f.label}</th>
+                <td className={monoFields.includes(f.key) ? 'mono' : undefined}>
+                  {f.key === 'amount'
+                    ? formatMoney(request.amount, request.currency)
+                    : f.key === 'currency'
+                      ? (request.currency ?? '—')
+                      : f.key === 'invoiceDate' || f.key === 'dueDate'
+                        ? formatDate(request[f.key])
+                        : (request[f.key] ?? '—')}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </section>
@@ -417,7 +427,7 @@ function PaymentInstructionSummary({
         : 'notice-warn';
   return (
     <div className={`notice ${noticeClass}`}>
-      <strong>Payment instruction:</strong> {instruction.rail.toUpperCase()} rail ·{' '}
+      <strong>Payment instruction:</strong> <span className="mono">{instruction.rail.toUpperCase()}</span> rail ·{' '}
       {VALIDATION_STATUS_LABELS[instruction.validationStatus]}
       {instruction.validationErrors && instruction.validationErrors.length > 0 && (
         <p>{instruction.validationErrors.join('; ')}</p>
