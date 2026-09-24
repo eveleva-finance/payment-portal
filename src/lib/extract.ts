@@ -13,7 +13,7 @@
 // gets wrong more often than a short list of literal phrases does.
 //
 // Anything not found is left null and shown to the requester as
-// "не распознано" — extraction never invents a value.
+// "not recognized" — extraction never invents a value.
 
 import pdfParse from 'pdf-parse';
 

@@ -29,27 +29,27 @@ function asNullableString(value: unknown): string | null {
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const body = await req.json().catch(() => null);
-  if (!body) return NextResponse.json({ error: 'Некорректное тело запроса' }, { status: 400 });
+  if (!body) return NextResponse.json({ error: 'Malformed request body' }, { status: 400 });
 
   const current = await prisma.paymentRequest.findUnique({ where: { id } });
-  if (!current) return NextResponse.json({ error: 'Заявка не найдена' }, { status: 404 });
+  if (!current) return NextResponse.json({ error: 'Request not found' }, { status: 404 });
   if (current.status !== 'AWAITING_CONFIRMATION') {
     return NextResponse.json(
-      { error: `Заявка в статусе "${current.status}" — подтверждение недоступно` },
+      { error: `Request is in status "${current.status}" — confirmation is not available` },
       { status: 409 }
     );
   }
 
   const amountRaw = asNullableString(body.amount);
   if (!amountRaw || Number.isNaN(Number.parseFloat(amountRaw)) || Number.parseFloat(amountRaw) <= 0) {
-    return NextResponse.json({ error: 'Сумма должна быть положительным числом' }, { status: 400 });
+    return NextResponse.json({ error: 'Amount must be a positive number' }, { status: 400 });
   }
   const currency = asNullableString(body.currency);
   if (!currency || !/^[A-Z]{3}$/.test(currency)) {
-    return NextResponse.json({ error: 'Валюта должна быть в формате ISO-кода из 3 букв, например USD' }, { status: 400 });
+    return NextResponse.json({ error: 'Currency must be a 3-letter ISO code, e.g. USD' }, { status: 400 });
   }
   if (!asNullableString(body.vendorName)) {
-    return NextResponse.json({ error: 'Укажите поставщика' }, { status: 400 });
+    return NextResponse.json({ error: 'Enter the vendor' }, { status: 400 });
   }
 
   const data: Record<string, unknown> = { amount: amountRaw, currency };
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       to: 'FC_REVIEW',
       actor,
       eventType: 'confirmed',
-      comment: 'Заявитель проверил предзаполненные поля, при необходимости исправил их и подтвердил заявку',
+      comment: 'Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request',
       data,
       changedFields: Object.keys(changedFields).length ? changedFields : undefined,
     });

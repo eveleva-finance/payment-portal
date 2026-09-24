@@ -74,40 +74,40 @@ type FieldKey = keyof Pick<
 >;
 
 const FIELD_META: Array<{ key: FieldKey; label: string; type: 'text' | 'date' | 'number' | 'textarea'; wide?: boolean }> = [
-  { key: 'vendorName', label: 'Поставщик', type: 'text', wide: true },
-  { key: 'vendorTaxId', label: 'Налоговый номер поставщика', type: 'text' },
-  { key: 'invoiceNumber', label: 'Номер счёта', type: 'text' },
-  { key: 'invoiceDate', label: 'Дата счёта', type: 'date' },
-  { key: 'dueDate', label: 'Срок оплаты', type: 'date' },
-  { key: 'amount', label: 'Сумма', type: 'number' },
-  { key: 'currency', label: 'Валюта (ISO, напр. USD)', type: 'text' },
+  { key: 'vendorName', label: 'Vendor', type: 'text', wide: true },
+  { key: 'vendorTaxId', label: 'Vendor tax ID', type: 'text' },
+  { key: 'invoiceNumber', label: 'Invoice number', type: 'text' },
+  { key: 'invoiceDate', label: 'Invoice date', type: 'date' },
+  { key: 'dueDate', label: 'Due date', type: 'date' },
+  { key: 'amount', label: 'Amount', type: 'number' },
+  { key: 'currency', label: 'Currency (ISO, e.g. USD)', type: 'text' },
   { key: 'vendorIban', label: 'IBAN', type: 'text' },
-  { key: 'vendorAccountNumber', label: 'Номер счёта / Account No.', type: 'text' },
+  { key: 'vendorAccountNumber', label: 'Account number', type: 'text' },
   { key: 'vendorSwift', label: 'SWIFT / BIC', type: 'text' },
-  { key: 'vendorBankCode', label: 'Локальный код банка (ABA / МФО / sort code)', type: 'text' },
-  { key: 'vendorBankName', label: 'Банк получателя', type: 'text' },
-  { key: 'vendorBankAddress', label: 'Адрес банка', type: 'text', wide: true },
-  { key: 'description', label: 'Назначение платежа', type: 'textarea', wide: true },
+  { key: 'vendorBankCode', label: 'Local bank code (ABA / MFO / sort code)', type: 'text' },
+  { key: 'vendorBankName', label: 'Beneficiary bank', type: 'text' },
+  { key: 'vendorBankAddress', label: 'Bank address', type: 'text', wide: true },
+  { key: 'description', label: 'Payment purpose', type: 'textarea', wide: true },
 ];
 
 export default function RequestDetail({ request }: { request: SerializedRequest }) {
   return (
     <>
       <h1>
-        Заявка №{request.number}{' '}
+        Request #{request.number}{' '}
         <span className={`status-pill status-${request.status}`}>{STATUS_LABELS[request.status]}</span>
       </h1>
       <p className="lead">
-        Заявитель: {request.requesterName} · создана {formatDateTime(request.createdAt)} · обновлена{' '}
+        Requester: {request.requesterName} · created {formatDateTime(request.createdAt)} · updated{' '}
         {formatDateTime(request.updatedAt)}
       </p>
 
       <div className="grid-2">
         <section className="panel">
-          <h2>Счёт (PDF)</h2>
+          <h2>Invoice (PDF)</h2>
           <iframe className="pdf-frame" src={`/api/files/${request.id}`} title="Invoice PDF" />
           <p className="hint">
-            {request.fileName} · {(request.fileBytes / 1024).toFixed(0)} КБ · SHA-256:{' '}
+            {request.fileName} · {(request.fileBytes / 1024).toFixed(0)} KB · SHA-256:{' '}
             <span className="mono">{request.fileSha256.slice(0, 16)}…</span>
           </p>
         </section>
@@ -115,8 +115,8 @@ export default function RequestDetail({ request }: { request: SerializedRequest 
         <div>
           {request.status === 'EXTRACTING' && (
             <section className="panel">
-              <h2>Распознавание</h2>
-              <p className="muted">Система читает текстовый слой PDF и заполняет поля…</p>
+              <h2>Extracting</h2>
+              <p className="muted">The system is reading the PDF&apos;s text layer and filling in the fields…</p>
             </section>
           )}
 
@@ -130,17 +130,17 @@ export default function RequestDetail({ request }: { request: SerializedRequest 
 
           {request.status === 'APPROVED' && (
             <section className="panel">
-              <h2>Итог</h2>
+              <h2>Outcome</h2>
               <p>
-                Заявка одобрена. В рамках Фазы 1 демо заканчивается здесь — сборка платёжного поручения и выгрузка в
-                банк относятся к следующим фазам ТЗ.
+                The request is approved. Within Phase 1 the demo ends here — building the payment instruction and
+                exporting it to the bank belong to the next phases of the design doc.
               </p>
             </section>
           )}
 
           {request.status === 'REJECTED' && (
             <section className="panel">
-              <h2>Причина отказа</h2>
+              <h2>Rejection reason</h2>
               <p>{request.rejectReason ?? '—'}</p>
             </section>
           )}
@@ -148,7 +148,7 @@ export default function RequestDetail({ request }: { request: SerializedRequest 
       </div>
 
       <section className="panel">
-        <h2>Журнал действий</h2>
+        <h2>Audit Journal</h2>
         <Journal events={request.events} />
       </section>
     </>
@@ -179,10 +179,10 @@ function ConfirmPanel({ request }: { request: SerializedRequest }) {
         body: JSON.stringify({ ...values, actor }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Не удалось подтвердить заявку');
+      if (!res.ok) throw new Error(data.error || 'Failed to confirm the request');
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Неизвестная ошибка');
+      setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
       setBusy(false);
     }
@@ -190,12 +190,12 @@ function ConfirmPanel({ request }: { request: SerializedRequest }) {
 
   return (
     <section className="panel">
-      <h2>Проверьте распознанные данные</h2>
-      <p className="hint">Система предзаполнила поля из текста PDF. Исправьте всё, что распознано неверно, и подтвердите.</p>
+      <h2>Review the extracted data</h2>
+      <p className="hint">The system pre-filled these fields from the PDF text. Fix anything misread, then confirm.</p>
       <form onSubmit={handleConfirm}>
         {error && <div className="error-banner">{error}</div>}
         <div className="field-row">
-          <label htmlFor="actor">Заявитель</label>
+          <label htmlFor="actor">Requester</label>
           <input id="actor" type="text" value={actor} onChange={(e) => setActor(e.target.value)} />
         </div>
         {FIELD_META.map((f) => {
@@ -222,7 +222,7 @@ function ConfirmPanel({ request }: { request: SerializedRequest }) {
         })}
         <div className="actions">
           <button type="submit" className="primary" disabled={busy}>
-            {busy ? 'Подтверждение…' : 'Подтвердить и отправить на проверку'}
+            {busy ? 'Confirming…' : 'Confirm and send for review'}
           </button>
         </div>
       </form>
@@ -233,7 +233,7 @@ function ConfirmPanel({ request }: { request: SerializedRequest }) {
 function ReadOnlyFields({ request }: { request: SerializedRequest }) {
   return (
     <section className="panel">
-      <h2>Данные заявки</h2>
+      <h2>Request data</h2>
       <table>
         <tbody>
           {FIELD_META.map((f) => (
@@ -266,7 +266,7 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
   async function act(action: 'approve' | 'reject' | 'return') {
     setError(null);
     if ((action === 'reject' || action === 'return') && !comment.trim()) {
-      setError('Укажите причину в поле комментария');
+      setError('Enter a reason in the comment field');
       return;
     }
     setBusy(action);
@@ -277,10 +277,10 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
         body: JSON.stringify({ action, actor, comment }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Действие не выполнено');
+      if (!res.ok) throw new Error(data.error || 'Action failed');
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Неизвестная ошибка');
+      setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
       setBusy(null);
     }
@@ -288,25 +288,25 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
 
   return (
     <section className="panel">
-      <h2>Проверка финансового контролёра</h2>
+      <h2>Financial Controller review</h2>
       {error && <div className="error-banner">{error}</div>}
       <div className="field-row">
-        <label htmlFor="fc">Контролёр</label>
+        <label htmlFor="fc">Controller</label>
         <input id="fc" type="text" value={actor} onChange={(e) => setActor(e.target.value)} />
       </div>
       <div className="field-row">
-        <label htmlFor="comment">Комментарий (обязателен для отклонения или возврата)</label>
+        <label htmlFor="comment">Comment (required for reject or return)</label>
         <textarea id="comment" value={comment} onChange={(e) => setComment(e.target.value)} />
       </div>
       <div className="actions">
         <button className="primary" disabled={busy !== null} onClick={() => act('approve')}>
-          {busy === 'approve' ? 'Одобрение…' : 'Одобрить'}
+          {busy === 'approve' ? 'Approving…' : 'Approve'}
         </button>
         <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
-          {busy === 'return' ? 'Возврат…' : 'Вернуть на доработку'}
+          {busy === 'return' ? 'Returning…' : 'Return for correction'}
         </button>
         <button className="danger" disabled={busy !== null} onClick={() => act('reject')}>
-          {busy === 'reject' ? 'Отклонение…' : 'Отклонить'}
+          {busy === 'reject' ? 'Rejecting…' : 'Reject'}
         </button>
       </div>
     </section>
@@ -314,7 +314,7 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
 }
 
 function Journal({ events }: { events: SerializedEvent[] }) {
-  if (events.length === 0) return <p className="muted">Событий пока нет.</p>;
+  if (events.length === 0) return <p className="muted">No events yet.</p>;
   return (
     <ul className="journal">
       {events.map((e) => (

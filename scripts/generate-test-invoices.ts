@@ -120,7 +120,7 @@ async function main() {
     { text: 'МФО: 305299' },
   ]);
 
-  console.log(`Готово: 3 тестовых счёта сохранены в ${OUT_DIR}`);
+  console.log(`Done: 3 test invoices saved to ${OUT_DIR}`);
 }
 
 main().catch((err) => {

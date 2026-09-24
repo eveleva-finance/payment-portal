@@ -18,24 +18,24 @@ export async function POST(req: NextRequest) {
   try {
     form = await req.formData();
   } catch {
-    return NextResponse.json({ error: 'Ожидается multipart/form-data с полем file' }, { status: 400 });
+    return NextResponse.json({ error: 'Expected multipart/form-data with a file field' }, { status: 400 });
   }
 
   const file = form.get('file');
-  const requesterName = ((form.get('requesterName') as string) || 'Демо-заявитель').trim() || 'Демо-заявитель';
+  const requesterName = ((form.get('requesterName') as string) || 'Demo Requester').trim() || 'Demo Requester';
 
   if (!(file instanceof File)) {
-    return NextResponse.json({ error: 'Нужно прикрепить PDF-файл счёта' }, { status: 400 });
+    return NextResponse.json({ error: 'Attach a PDF invoice file' }, { status: 400 });
   }
   const looksLikePdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
   if (!looksLikePdf) {
-    return NextResponse.json({ error: 'Поддерживаются только PDF-файлы' }, { status: 400 });
+    return NextResponse.json({ error: 'Only PDF files are supported' }, { status: 400 });
   }
   if (file.size === 0) {
-    return NextResponse.json({ error: 'Файл пустой' }, { status: 400 });
+    return NextResponse.json({ error: 'The file is empty' }, { status: 400 });
   }
   if (file.size > 15 * 1024 * 1024) {
-    return NextResponse.json({ error: 'Файл больше 15 МБ — для демо это слишком много' }, { status: 400 });
+    return NextResponse.json({ error: 'File is over 15 MB — too large for this demo' }, { status: 400 });
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
     eventType: 'invoice_attached',
     actor: requesterName,
     comment: duplicate
-      ? `Файл с таким же содержимым уже был загружен в заявке №${duplicate.number} — возможен повторный платёж`
+      ? `A file with identical content was already uploaded on request #${duplicate.number} — possible duplicate payment`
       : undefined,
   });
 
@@ -74,9 +74,9 @@ export async function POST(req: NextRequest) {
     updated = await transition({
       requestId: id,
       to: 'AWAITING_CONFIRMATION',
-      actor: 'система',
+      actor: 'system',
       eventType: 'extraction_completed',
-      comment: 'Поля распознаны из текстового слоя PDF и предзаполнены. Проверьте перед подтверждением.',
+      comment: 'Fields extracted from the PDF text layer and pre-filled. Review before confirming.',
       data: {
         vendorName: fields.vendorName,
         vendorTaxId: fields.vendorTaxId,
@@ -104,10 +104,10 @@ export async function POST(req: NextRequest) {
     updated = await transition({
       requestId: id,
       to: 'AWAITING_CONFIRMATION',
-      actor: 'система',
+      actor: 'system',
       eventType: 'extraction_completed',
       comment:
-        'Не удалось прочитать текстовый слой PDF (вероятно, это скан). Поля не предзаполнены — заполните вручную.',
+        "Couldn't read the PDF's text layer (likely a scan). Fields were not pre-filled — enter them manually.",
     });
     console.error('extraction failed for', id, err);
   }
