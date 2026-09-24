@@ -56,16 +56,16 @@ function RequestRow({
 }) {
   return (
     <tr>
-      <td>
+      <td className="mono">
         <Link href={`/requests/${request.id}`}>#{request.number}</Link>
       </td>
       <td>{request.vendorName ?? <span className="muted">—</span>}</td>
-      <td>{formatMoney(request.amount?.toString(), request.currency)}</td>
+      <td className="mono">{formatMoney(request.amount?.toString(), request.currency)}</td>
       <td>
         <span className={`status-pill status-${request.status}`}>{STATUS_LABELS[request.status]}</span>
       </td>
       <td>{request.requesterName}</td>
-      <td>{formatDateTime(request.updatedAt)}</td>
+      <td className="muted">{formatDateTime(request.updatedAt)}</td>
     </tr>
   );
 }

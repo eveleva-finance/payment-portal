@@ -1,5 +1,22 @@
 import type { Metadata } from 'next';
+import { Public_Sans, JetBrains_Mono } from 'next/font/google';
+import Link from 'next/link';
+import ProvectusLogo from '@/components/ProvectusLogo';
 import './globals.css';
+
+const publicSans = Public_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-sans',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '700'],
+  variable: '--font-mono',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'Payment Request Portal — demo',
@@ -8,15 +25,51 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${publicSans.variable} ${jetbrainsMono.variable}`}>
       <body>
         <div className="shell">
-          <header className="topbar">
-            <a href="/" className="brand">
-              Payment Request Portal <span className="badge">demo · Phase 1</span>
-            </a>
-          </header>
-          <main className="content">{children}</main>
+          <aside className="sidebar">
+            <div className="sidebar-logo">
+              <ProvectusLogo className="sidebar-logo-mark" />
+            </div>
+            <nav className="sidebar-nav">
+              <Link href="/" className="nav-item active">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                  <path d="M4 12h16M4 6h10M4 18h10" stroke="currentColor" strokeWidth="2" />
+                </svg>
+                Requests
+              </Link>
+              <span className="nav-item disabled" aria-disabled="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                  <path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z" stroke="currentColor" strokeWidth="1.6" />
+                </svg>
+                Beneficiaries
+                <span className="nav-soon">Soon</span>
+              </span>
+              <span className="nav-item disabled" aria-disabled="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                  <path d="M5 19V9M12 19V5M19 19v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+                Reports
+                <span className="nav-soon">Soon</span>
+              </span>
+              <span className="nav-item disabled" aria-disabled="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.6" />
+                  <path
+                    d="M19 12a7 7 0 00-.2-1.6l2-1.4-1.5-2.6-2.3.8a7 7 0 00-1.4-.8L15.2 4h-3l-.4 2.4a7 7 0 00-1.4.8l-2.3-.8L6.6 9l2 1.4a7 7 0 000 3.2l-2 1.4 1.5 2.6 2.3-.8c.4.3.9.6 1.4.8l.4 2.4h3l.4-2.4c.5-.2 1-.5 1.4-.8l2.3.8 1.5-2.6-2-1.4c.1-.5.2-1 .2-1.6z"
+                    stroke="currentColor"
+                    strokeWidth="1.3"
+                  />
+                </svg>
+                Settings
+                <span className="nav-soon">Soon</span>
+              </span>
+            </nav>
+          </aside>
+          <div className="shell-main">
+            <main className="content">{children}</main>
+          </div>
         </div>
       </body>
     </html>
