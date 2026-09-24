@@ -1,16 +1,17 @@
-# Payment Request Portal — Phase 1 demo
+# Payment Request Portal — Phase 1 & 2 demo
 
-A working demo of Phase 1 of the payment request portal from [`payment-request-portal-design.md`](./payment-request-portal-design.md):
+A working demo of Phases 1 and 2 of the payment request portal from [`payment-request-portal-design.md`](./payment-request-portal-design.md):
 
-**upload a PDF invoice → the system reads it and fills in the fields (amount, currency, vendor, bank details) → the requester reviews and confirms → the request moves through statuses up to Approved → every action is written to a journal (audit log).**
+**upload a PDF invoice → the system reads it and fills in the fields (amount, currency, vendor, bank details) → the requester reviews and confirms → the vendor's bank details are checked against a registry → the requester and the request move through statuses up to Approved, with a payment instruction built and validated on approval → every action is written to a journal (audit log).**
 
 ## What's here and what isn't
 
 This is a demo, not a full implementation of the design doc. It's deliberately simple and uses no paid services:
 
-- **Included**: PDF upload, field extraction from the PDF's text layer (no OCR, no paid AI — just keyword heuristics in English/Ukrainian/Russian), a review-and-confirm screen, a simplified status chain `Extracting → Awaiting Confirmation → FC Review → Approved/Rejected`, an immutable event journal (written to the DB, with `UPDATE`/`DELETE` blocked by a Postgres trigger).
-- **Not included** (these are later phases per the design doc, see section 12): the three-stage budget owner → controller → CFO chain, thresholds and `routing_config`, recurring-payment mandates, the beneficiary registry and verification, payment instruction assembly and bank export, the Slack bot, Cloudflare Access authentication, the Google Sheet mirror.
-- For the demo, the "requester" and "Financial Controller" roles are just two screens in one interface with no login; who uses them and how is set manually (the "Requester" / "Controller" field in the form).
+- **Phase 1 — included**: PDF upload, field extraction from the PDF's text layer (no OCR, no paid AI — just keyword heuristics in English/Ukrainian/Russian), a review-and-confirm screen, a simplified status chain `Extracting → Awaiting Confirmation → FC Review → Approved/Rejected`, an immutable event journal (written to the DB, with `UPDATE`/`DELETE` blocked by a Postgres trigger).
+- **Phase 2 — included**: a beneficiary registry matched by vendor name, with the design doc's `beneficiary_status` concept (`NEW` / `MATCHED` / `MISMATCH`) shown on the review screen; bank-detail changes never edit a record in place — they supersede it with a new, unverified one; approval is blocked for a `NEW` or `MISMATCH` beneficiary until it's verified (a one-click stand-in for the full design's evidence-and-second-verifier flow); an immutable payment-instruction snapshot built on approval, with real checksum validation (IBAN's ISO 7064 MOD 97-10, the US ABA routing-number check digit, and a SWIFT/BIC format check).
+- **Not included** (these are later phases per the design doc, see section 12): the three-stage budget owner → controller → CFO chain, thresholds and `routing_config`, recurring-payment mandates, the Vendor Administrator role with evidence upload and a second verifier above a threshold, `bank_export_templates` and actually exporting a batch file to a bank, the Slack bot, Cloudflare Access authentication, the Google Sheet mirror.
+- For the demo, the "requester", "Financial Controller" and "Vendor Administrator" roles are just screens in one interface with no login; who uses them and how is set manually (a name field in each form).
 
 ## Stack
 
@@ -24,16 +25,18 @@ This is a demo, not a full implementation of the design doc. It's deliberately s
 
 ```
 payment-portal/
-  prisma/schema.prisma        # data model: requests + event journal
-  prisma/migrations/          # migrations, including the append-only journal trigger
-  src/lib/extract.ts          # PDF -> fields parsing
-  src/lib/statemachine.ts     # the single point that changes status + writes the journal
-  src/lib/storage.ts          # S3 adapter (Supabase Storage) / local disk
-  src/app/                    # Next.js pages and API routes
-  src/components/             # client components (upload form, request screen)
+  prisma/schema.prisma          # data model: requests, event journal, beneficiaries, payment instructions
+  prisma/migrations/            # migrations, including the append-only journal trigger
+  src/lib/extract.ts            # PDF -> fields parsing
+  src/lib/statemachine.ts       # the single point that changes status + writes the journal
+  src/lib/storage.ts            # S3 adapter (Supabase Storage) / local disk
+  src/lib/beneficiary.ts        # Phase 2: vendor/bank-details matching against the registry
+  src/lib/paymentInstruction.ts # Phase 2: payment instruction snapshot + checksum validation
+  src/app/                      # Next.js pages and API routes
+  src/components/               # client components (upload form, request screen)
   scripts/generate-test-invoices.ts  # test PDF invoice generator
-  test-invoices/              # 3 ready-made test invoices
-  assets/fonts/NotoSans.ttf   # font with Cyrillic support for the invoice generator (SIL OFL, free license)
+  test-invoices/                # 5 ready-made test invoices
+  assets/fonts/NotoSans.ttf     # font with Cyrillic support for the invoice generator (SIL OFL, free license)
 ```
 
 ## Running locally
@@ -56,13 +59,13 @@ You'll need: **Node.js 20+** and access to any **PostgreSQL** database (easiest:
 
    The `S3_*` variables can be left empty — uploaded PDFs will then be saved straight to disk under `.data/uploads` (fine for trying it out locally, but **not suitable for Render** — its disk is ephemeral, see the deploy section).
 
-3. Apply migrations (creates the `payment_requests` and `request_events` tables plus the append-only journal trigger):
+3. Apply migrations (creates the `payment_requests`, `request_events`, `beneficiaries` and `payment_instructions` tables, plus the append-only journal trigger):
 
    ```bash
    npx prisma migrate deploy
    ```
 
-4. Generate the 3 test invoices (or just use the ready-made files already in `test-invoices/`):
+4. Generate the 5 test invoices (or just use the ready-made files already in `test-invoices/`):
 
    ```bash
    npm run seed:invoices
@@ -80,21 +83,28 @@ You'll need: **Node.js 20+** and access to any **PostgreSQL** database (easiest:
 
 1. On the home page, upload one of the `test-invoices/*.pdf` files (or your own PDF invoice with a text layer — not a scan).
 2. The system creates a request, reads the PDF, and opens its card in status "Awaiting Confirmation" — the fields are already filled in, each one labeled with how confidently it was recognized.
-3. Review/fix the fields and click "Confirm and send for review" — the status becomes "FC Review".
-4. On the same screen (the controller's role) — "Approve", "Reject" (a reason is required), or "Return for correction" (also with a reason; the request goes back to the confirmation screen).
-5. At the bottom of the card — the journal: who did what, when, and which status transition it triggered. The journal is immutable at the database level: a `request_events` row can be neither changed nor deleted (enforced by a Postgres trigger, not just application code).
+3. Review/fix the fields and click "Confirm and send for review" — the status becomes "FC Review". At this point the confirmed vendor and bank details are matched against the beneficiary registry.
+4. On the same screen (the controller's role) you'll see a banner naming the beneficiary status:
+   - **New vendor — not yet verified**, or **bank details changed since last payment**: the "Approve" button is disabled until a Vendor Administrator verifies the beneficiary (a name field + "Verify beneficiary" button, right there on the same screen).
+   - **Matches this vendor's verified record**: nothing to do, "Approve" works right away.
+5. "Approve", "Reject" (a reason is required), or "Return for correction" (also with a reason; the request goes back to the confirmation screen). On approval, a payment instruction is built and checked against a real checksum for its rail (IBAN or a US ABA routing number) — its result (valid/invalid) shows on the approved request's card.
+6. At the bottom of the card — the journal: who did what, when, and which status transition it triggered. The journal is immutable at the database level: a `request_events` row can be neither changed nor deleted (enforced by a Postgres trigger, not just application code).
 
-## Three test invoices
+## Five test invoices
 
-`test-invoices/` (generated by `scripts/generate-test-invoices.ts`) contains three deliberately different sample PDFs, to show that extraction isn't tuned to just one template:
+`test-invoices/` (generated by `scripts/generate-test-invoices.ts`) contains five deliberately different sample PDFs — three to show extraction isn't tuned to one template, two more reusing the same vendor to exercise the beneficiary registry:
 
-| File | Vendor | Currency | Bank details | Language |
-|---|---|---|---|---|
-| `invoice-1-techsupply-usd.pdf` | TechSupply Inc. (USA) | USD | account number + ABA routing number, no IBAN | English |
-| `invoice-2-baltic-eur.pdf` | Baltic Logistics SIA (Latvia) | EUR | IBAN + SWIFT | English |
-| `invoice-3-kyivenergobud-uah.pdf` | ТОВ «Київенергобуд» (Ukraine) | UAH | IBAN + MFO | Ukrainian |
+| File | Vendor | Currency | Bank details | Language | Beneficiary status |
+|---|---|---|---|---|---|
+| `invoice-1-techsupply-usd.pdf` | TechSupply Inc. (USA) | USD | account number + ABA routing number, no IBAN | English | `NEW` (first invoice from this vendor) |
+| `invoice-2-baltic-eur.pdf` | Baltic Logistics SIA (Latvia) | EUR | IBAN + SWIFT | English | `NEW` |
+| `invoice-3-kyivenergobud-uah.pdf` | ТОВ «Київенергобуд» (Ukraine) | UAH | IBAN + MFO | Ukrainian | `NEW` |
+| `invoice-4-techsupply-usd-repeat.pdf` | TechSupply Inc. (USA) | USD | same account/routing number as invoice 1 | English | `MATCHED` — upload invoice 1 first |
+| `invoice-5-techsupply-usd-changed-bank.pdf` | TechSupply Inc. (USA) | USD | a different bank, in a different country, with a deliberately checksum-invalid IBAN | English | `MISMATCH` — upload invoice 1 first; its payment instruction also fails IBAN validation on approval |
 
 The third invoice is intentionally in Ukrainian — it's sample data exercising the extractor's multilingual label matching (per the design doc's own open question on invoice languages, §11 item 5), not part of the application's own interface.
+
+To see `MATCHED` and `MISMATCH` in action, upload and approve invoice 1 first (so TechSupply Inc. has a verified beneficiary on file), then upload invoice 4 (approves immediately) and invoice 5 (blocked until re-verified, and its payment instruction comes out invalid even after verification — verifying a beneficiary vouches for who it is, not that the IBAN was typed correctly).
 
 Regenerate them (e.g. after editing the script) with `npm run seed:invoices` — the files will be overwritten.
 
@@ -149,5 +159,5 @@ npm run start                # run the built app (also applies migrations)
 npx prisma migrate dev      # create a new migration after editing prisma/schema.prisma (local)
 npx prisma migrate deploy   # apply migrations non-interactively (used on Render)
 npx prisma studio            # browse/edit the DB data in a browser
-npm run seed:invoices        # (re)generate the 3 test PDF invoices
+npm run seed:invoices        # (re)generate the 5 test PDF invoices
 ```
