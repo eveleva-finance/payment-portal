@@ -10,31 +10,31 @@ export default async function HomePage() {
 
   return (
     <>
-      <h1>Заявки на оплату</h1>
+      <h1>Payment Requests</h1>
       <p className="lead">
-        Демо Фазы 1: загрузка PDF-счёта → автозаполнение полей → проверка и подтверждение → статусы до Approved →
-        журнал действий.
+        Phase 1 demo: upload a PDF invoice → fields auto-fill → review and confirm → statuses through Approved →
+        audit journal.
       </p>
 
       <section className="panel">
-        <h2>Новая заявка</h2>
+        <h2>New Request</h2>
         <UploadForm />
       </section>
 
       <section className="panel">
-        <h2>Все заявки</h2>
+        <h2>All Requests</h2>
         {requests.length === 0 ? (
-          <div className="empty-state">Заявок пока нет — загрузите первый счёт выше.</div>
+          <div className="empty-state">No requests yet — upload your first invoice above.</div>
         ) : (
           <table>
             <thead>
               <tr>
-                <th>№</th>
-                <th>Поставщик</th>
-                <th>Сумма</th>
-                <th>Статус</th>
-                <th>Заявитель</th>
-                <th>Обновлено</th>
+                <th>#</th>
+                <th>Vendor</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Requester</th>
+                <th>Updated</th>
               </tr>
             </thead>
             <tbody>
@@ -57,7 +57,7 @@ function RequestRow({
   return (
     <tr>
       <td>
-        <Link href={`/requests/${request.id}`}>№{request.number}</Link>
+        <Link href={`/requests/${request.id}`}>#{request.number}</Link>
       </td>
       <td>{request.vendorName ?? <span className="muted">—</span>}</td>
       <td>{formatMoney(request.amount?.toString(), request.currency)}</td>

@@ -1,120 +1,122 @@
-# Payment Request Portal — демо Фазы 1
+# Payment Request Portal — Phase 1 demo
 
-Рабочее демо первой фазы портала заявок на оплату из [`payment-request-portal-design.md`](./payment-request-portal-design.md):
+A working demo of Phase 1 of the payment request portal from [`payment-request-portal-design.md`](./payment-request-portal-design.md):
 
-**загрузка PDF-счёта → система сама читает его и заполняет поля (сумма, валюта, поставщик, банковские реквизиты) → заявитель проверяет и подтверждает → заявка проходит статусы до Approved → всё действие пишется в журнал (аудит-лог).**
+**upload a PDF invoice → the system reads it and fills in the fields (amount, currency, vendor, bank details) → the requester reviews and confirms → the request moves through statuses up to Approved → every action is written to a journal (audit log).**
 
-## Что здесь есть и чего нет
+## What's here and what isn't
 
-Это демо, а не полная реализация ТЗ. Сделано специально просто и без платных сервисов:
+This is a demo, not a full implementation of the design doc. It's deliberately simple and uses no paid services:
 
-- **Есть**: загрузка PDF, извлечение полей из текстового слоя PDF (без OCR и без платного AI — только эвристики по ключевым словам на русском/украинском/английском), экран проверки и подтверждения, упрощённая цепочка статусов `Extracting → Awaiting Confirmation → FC Review → Approved/Rejected`, неизменяемый журнал событий (запись в БД, `UPDATE`/`DELETE` заблокированы триггером Postgres).
-- **Нет** (это следующие фазы по ТЗ, см. раздел 12 документа): трёхступенчатой цепочки владелец бюджета → контролёр → CFO, порогов и `routing_config`, мандатов на повторные платежи, реестра бенефициаров и верификации, сборки платёжного поручения и выгрузки в банк, Slack-бота, авторизации через Cloudflare Access, зеркала в Google Sheet.
-- Ради демо роль «заявитель» и роль «финансовый контролёр» — это просто два экрана в одном интерфейсе без логина; кто и как их использует, задаётся вручную (поле «Заявитель» / «Контролёр» в форме).
+- **Included**: PDF upload, field extraction from the PDF's text layer (no OCR, no paid AI — just keyword heuristics in English/Ukrainian/Russian), a review-and-confirm screen, a simplified status chain `Extracting → Awaiting Confirmation → FC Review → Approved/Rejected`, an immutable event journal (written to the DB, with `UPDATE`/`DELETE` blocked by a Postgres trigger).
+- **Not included** (these are later phases per the design doc, see section 12): the three-stage budget owner → controller → CFO chain, thresholds and `routing_config`, recurring-payment mandates, the beneficiary registry and verification, payment instruction assembly and bank export, the Slack bot, Cloudflare Access authentication, the Google Sheet mirror.
+- For the demo, the "requester" and "Financial Controller" roles are just two screens in one interface with no login; who uses them and how is set manually (the "Requester" / "Controller" field in the form).
 
-## Стек
+## Stack
 
-- **Next.js 16 (App Router) + TypeScript** — один деплоймент, страницы и API-роуты в одном приложении.
-- **PostgreSQL** через Prisma — в проде это обычная база Postgres, поднятая в Supabase (Supabase используется только как хостинг Postgres, без Row Level Security, Realtime и прочих надстроек).
-- **Object storage** — Supabase Storage, но по чистому протоколу S3 через `@aws-sdk/client-s3` (без специфичного Supabase SDK). Локально, если S3-переменные не заданы, файлы просто складываются на диск.
-- **pdf-parse** — извлечение текстового слоя PDF, без OCR и без вызовов каких-либо AI/LLM API.
-- Все использованные сервисы (Supabase, Render) — на бесплатных тарифах.
+- **Next.js 16 (App Router) + TypeScript** — one deployable, pages and API routes in a single app.
+- **PostgreSQL** via Prisma — in production this is a plain Postgres database hosted on Supabase (Supabase is used purely as Postgres hosting, no Row Level Security, Realtime, or other add-ons).
+- **Object storage** — Supabase Storage, but over the plain S3 protocol via `@aws-sdk/client-s3` (no Supabase-specific SDK). Locally, if the S3 variables aren't set, files are simply saved to disk.
+- **pdf-parse** — extracts the PDF's text layer, no OCR and no calls to any AI/LLM API.
+- Every service used (Supabase, Render) is on a free tier.
 
-## Структура репозитория
+## Repository layout
 
 ```
 payment-portal/
-  prisma/schema.prisma        # модель данных: заявки + журнал событий
-  prisma/migrations/          # миграции, включая append-only триггер на журнал
-  src/lib/extract.ts          # разбор PDF -> поля
-  src/lib/statemachine.ts     # единственная точка изменения статуса + запись в журнал
-  src/lib/storage.ts          # адаптер S3 (Supabase Storage) / локальный диск
-  src/app/                    # страницы и API-роуты Next.js
-  src/components/             # клиентские компоненты (форма загрузки, экран заявки)
-  scripts/generate-test-invoices.ts  # генератор тестовых PDF-счетов
-  test-invoices/              # 3 готовых тестовых счёта
-  assets/fonts/NotoSans.ttf   # шрифт с поддержкой кириллицы для генератора счетов (SIL OFL, свободная лицензия)
+  prisma/schema.prisma        # data model: requests + event journal
+  prisma/migrations/          # migrations, including the append-only journal trigger
+  src/lib/extract.ts          # PDF -> fields parsing
+  src/lib/statemachine.ts     # the single point that changes status + writes the journal
+  src/lib/storage.ts          # S3 adapter (Supabase Storage) / local disk
+  src/app/                    # Next.js pages and API routes
+  src/components/             # client components (upload form, request screen)
+  scripts/generate-test-invoices.ts  # test PDF invoice generator
+  test-invoices/              # 3 ready-made test invoices
+  assets/fonts/NotoSans.ttf   # font with Cyrillic support for the invoice generator (SIL OFL, free license)
 ```
 
-## Локальный запуск
+## Running locally
 
-Понадобятся: **Node.js 20+** и доступ к любой **PostgreSQL** (проще всего — локальный Postgres или бесплатный проект Supabase, см. ниже).
+You'll need: **Node.js 20+** and access to any **PostgreSQL** database (easiest: a local Postgres, or a free Supabase project — see below).
 
-1. Установить зависимости:
+1. Install dependencies:
 
    ```bash
    npm install
    ```
 
-2. Скопировать файл окружения и указать строку подключения к базе:
+2. Copy the environment file and set the database connection string:
 
    ```bash
    cp .env.example .env
    ```
 
-   По умолчанию в `.env.example` уже прописано подключение к локальному Postgres (`localhost:5432`, база `payment_portal`, пользователь/пароль `postgres`/`postgres`). Если у вас такой базы нет — создайте её (`createdb payment_portal`) или сразу впишите в `DATABASE_URL` строку подключения от Supabase (см. следующий раздел).
+   `.env.example` already points at a local Postgres by default (`localhost:5432`, database `payment_portal`, user/password `postgres`/`postgres`). If you don't have that database, create it (`createdb payment_portal`), or paste a Supabase connection string straight into `DATABASE_URL` (see the next section).
 
-   Переменные `S3_*` можно оставить пустыми — тогда загруженные PDF будут сохраняться прямо на диск в папку `.data/uploads` (удобно для локальной проверки, но **не подходит для Render** — там диск эфемерный, см. раздел про деплой).
+   The `S3_*` variables can be left empty — uploaded PDFs will then be saved straight to disk under `.data/uploads` (fine for trying it out locally, but **not suitable for Render** — its disk is ephemeral, see the deploy section).
 
-3. Применить миграции (создаст таблицы `payment_requests`, `request_events` и append-only триггер на журнал):
+3. Apply migrations (creates the `payment_requests` and `request_events` tables plus the append-only journal trigger):
 
    ```bash
    npx prisma migrate deploy
    ```
 
-4. Сгенерировать 3 тестовых счёта (или сразу использовать готовые файлы из `test-invoices/`, они уже лежат в репозитории):
+4. Generate the 3 test invoices (or just use the ready-made files already in `test-invoices/`):
 
    ```bash
    npm run seed:invoices
    ```
 
-5. Запустить приложение:
+5. Start the app:
 
    ```bash
    npm run dev
    ```
 
-   Открыть [http://localhost:3000](http://localhost:3000) — там форма загрузки счёта и список заявок.
+   Open [http://localhost:3000](http://localhost:3000) — you'll see the invoice upload form and the list of requests.
 
-### Как проверить сценарий
+### Walking through the scenario
 
-1. На главной странице загрузить один из файлов `test-invoices/*.pdf` (или свой PDF-счёт с текстовым слоем, не скан).
-2. Система создаст заявку, прочитает PDF и сразу откроет её карточку со статусом «Ожидает подтверждения» — поля уже заполнены, рядом с каждым видно, насколько уверенно оно распознано.
-3. Проверить/поправить поля и нажать «Подтвердить и отправить на проверку» — статус станет «Проверка контролёра».
-4. На этом же экране (роль контролёра) — «Одобрить», «Отклонить» (с указанием причины) или «Вернуть на доработку» (тоже с причиной; заявка вернётся на экран подтверждения).
-5. Внизу карточки — журнал: кто, когда и что сделал, с указанием статусного перехода. Журнал в базе неизменяем: строку `request_events` нельзя ни изменить, ни удалить (это гарантирует Postgres-триггер, а не только код приложения).
+1. On the home page, upload one of the `test-invoices/*.pdf` files (or your own PDF invoice with a text layer — not a scan).
+2. The system creates a request, reads the PDF, and opens its card in status "Awaiting Confirmation" — the fields are already filled in, each one labeled with how confidently it was recognized.
+3. Review/fix the fields and click "Confirm and send for review" — the status becomes "FC Review".
+4. On the same screen (the controller's role) — "Approve", "Reject" (a reason is required), or "Return for correction" (also with a reason; the request goes back to the confirmation screen).
+5. At the bottom of the card — the journal: who did what, when, and which status transition it triggered. The journal is immutable at the database level: a `request_events` row can be neither changed nor deleted (enforced by a Postgres trigger, not just application code).
 
-## Три тестовых счёта
+## Three test invoices
 
-В `test-invoices/` (и в скрипте `scripts/generate-test-invoices.ts`, который их сгенерировал) — три сформированных PDF, специально разного вида, чтобы показать, что извлечение работает не только на одном шаблоне:
+`test-invoices/` (generated by `scripts/generate-test-invoices.ts`) contains three deliberately different sample PDFs, to show that extraction isn't tuned to just one template:
 
-| Файл | Поставщик | Валюта | Реквизиты | Язык |
+| File | Vendor | Currency | Bank details | Language |
 |---|---|---|---|---|
-| `invoice-1-techsupply-usd.pdf` | TechSupply Inc. (США) | USD | номер счёта + ABA routing number, без IBAN | английский |
-| `invoice-2-baltic-eur.pdf` | Baltic Logistics SIA (Латвия) | EUR | IBAN + SWIFT | английский |
-| `invoice-3-kyivenergobud-uah.pdf` | ТОВ «Київенергобуд» (Украина) | UAH | IBAN + МФО | украинский |
+| `invoice-1-techsupply-usd.pdf` | TechSupply Inc. (USA) | USD | account number + ABA routing number, no IBAN | English |
+| `invoice-2-baltic-eur.pdf` | Baltic Logistics SIA (Latvia) | EUR | IBAN + SWIFT | English |
+| `invoice-3-kyivenergobud-uah.pdf` | ТОВ «Київенергобуд» (Ukraine) | UAH | IBAN + MFO | Ukrainian |
 
-Пересоздать их (например, после правки скрипта) можно командой `npm run seed:invoices` — файлы перезапишутся.
+The third invoice is intentionally in Ukrainian — it's sample data exercising the extractor's multilingual label matching (per the design doc's own open question on invoice languages, §11 item 5), not part of the application's own interface.
 
-## Настройка Supabase (Postgres + Storage как обычные Postgres/S3)
+Regenerate them (e.g. after editing the script) with `npm run seed:invoices` — the files will be overwritten.
 
-Нужен только бесплатный тариф Supabase.
+## Setting up Supabase (Postgres + Storage as plain Postgres/S3)
 
-1. Зарегистрироваться на [supabase.com](https://supabase.com) и создать новый проект (Free plan).
-2. **База данных**: Project Settings → Database → Connection string → вкладка *Transaction pooler* (она лучше подходит для serverless/Render, чем прямое подключение). Скопировать строку и вставить в `DATABASE_URL` в `.env` (или в переменные окружения Render).
-3. **Хранилище файлов**: Storage → создать новый bucket, например `invoices` (можно приватный — доступ к файлам в демо идёт только через собственный API-роут `/api/files/[id]`, publicly-доступный URL не нужен).
-4. Там же, в Storage → Settings, включить **S3 Connection** и скопировать:
-   - `S3 endpoint` → переменная `S3_ENDPOINT`
+Only the free Supabase tier is needed.
+
+1. Sign up at [supabase.com](https://supabase.com) and create a new project (Free plan).
+2. **Database**: Project Settings → Database → Connection string → the *Transaction pooler* tab (better suited to serverless/Render than a direct connection). Copy the string into `DATABASE_URL` in `.env` (or into Render's environment variables).
+3. **File storage**: Storage → create a new bucket, e.g. `invoices` (it can be private — in this demo, files are only ever accessed through the app's own `/api/files/[id]` route, no publicly reachable URL is needed).
+4. Still under Storage → Settings, enable **S3 Connection** and copy:
+   - `S3 endpoint` → the `S3_ENDPOINT` variable
    - `Region` → `S3_REGION`
-   - создать **Access key** (S3-совместимые ключи, отдельно от обычного service-role ключа Supabase) → `S3_ACCESS_KEY_ID` и `S3_SECRET_ACCESS_KEY`
-5. `S3_BUCKET` — имя бакета из шага 3.
+   - create an **Access key** (S3-compatible credentials, separate from Supabase's regular service-role key) → `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`
+5. `S3_BUCKET` — the bucket name from step 3.
 
-Приложение работает с этим бакетом через обычный `@aws-sdk/client-s3` (см. `src/lib/storage.ts`) — специфичные функции Supabase (RLS-политики на Storage, `supabase-js`, Realtime и т.д.) не используются.
+The app talks to this bucket through the plain `@aws-sdk/client-s3` (see `src/lib/storage.ts`) — Supabase-specific features (Storage RLS policies, `supabase-js`, Realtime, etc.) are not used.
 
-## Деплой на Render (бесплатный тариф)
+## Deploying to Render (free tier)
 
-1. Запушить репозиторий в GitHub/GitLab и на [render.com](https://render.com) создать **Web Service**, указав этот репозиторий.
-2. План — **Free**.
+1. Push the repository to GitHub/GitLab and, on [render.com](https://render.com), create a **Web Service** pointing at it.
+2. Plan — **Free**.
 3. **Build Command**:
 
    ```bash
@@ -127,25 +129,25 @@ payment-portal/
    npm run start
    ```
 
-   `npm run start` сам применяет миграции (`prisma migrate deploy`) перед запуском `next start` — так деплой на Render не ломается, даже если в Build Command забыли прогнать миграции отдельно. Команда идемпотентна: на уже накаченной базе она просто ничего не делает.
+   `npm run start` applies migrations itself (`prisma migrate deploy`) before starting `next start` — so a Render deploy doesn't break even if the Build Command doesn't run migrations separately. The command is idempotent: on an already-migrated database it's a no-op.
 
-5. Переменные окружения (Environment):
-   - `DATABASE_URL` — строка подключения из Supabase (шаг 2 выше). Обязательно нужна уже на этапе старта (не только сборки), так как именно на старте прогоняются миграции.
-   - `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` — из Supabase Storage (шаги 3–5 выше). **Это обязательно для Render** — диск у бесплатного веб-сервиса эфемерный и обнуляется при каждом деплое/перезапуске, локальный фолбэк на диск (как при локальном запуске без этих переменных) на Render хранить файлы не может.
-6. Сохранить и задеплоить. Render соберёт проект, при старте применит миграции Prisma к базе в Supabase и запустит `next start`.
+5. Environment variables:
+   - `DATABASE_URL` — the connection string from Supabase (step 2 above). It must be available at start time, not just build time, since that's when migrations actually run.
+   - `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` — from Supabase Storage (steps 3–5 above). **This is required on Render** — the free web service's disk is ephemeral and wiped on every deploy/restart; the local-disk fallback (used locally when these variables are unset) cannot persist files there.
+6. Save and deploy. Render will build the project, apply Prisma migrations against the Supabase database on start, and run `next start`.
 
-**Если после успешного деплоя приложение падает с ошибкой вида `The table 'public.payment_requests' does not exist`** — значит `DATABASE_URL` не был задан (или указывал не туда) в момент первого старта, и миграции не применились. Проверьте переменную окружения и сделайте Manual Deploy ещё раз — `npm run start` применит миграции при следующем запуске.
+**If, after a successful deploy, the app crashes with an error like `The table 'public.payment_requests' does not exist`** — it means `DATABASE_URL` wasn't set (or pointed somewhere else) at the very first start, so migrations never ran. Check the environment variable and trigger a Manual Deploy again — `npm run start` will apply migrations on the next boot.
 
-Бесплатный план Render «засыпает» приложение после периода бездыханности и просыпается по первому запросу (это нормально для демо, первый запрос после простоя будет на несколько секунд дольше).
+Render's free plan puts the app to sleep after a period of inactivity and wakes it on the next request (normal for a demo — the first request after idling will take a few seconds longer).
 
-## Полезные команды
+## Useful commands
 
 ```bash
-npm run dev              # запуск в режиме разработки
-npm run build             # продакшен-сборка
-npm run start              # запуск собранного приложения
-npx prisma migrate dev    # создать новую миграцию при изменении prisma/schema.prisma (локально)
-npx prisma migrate deploy # применить миграции без интерактивных вопросов (используется на Render)
-npx prisma studio          # посмотреть/поправить данные в БД через браузер
-npm run seed:invoices      # (пере)сгенерировать 3 тестовых PDF-счёта
+npm run dev                # run in development mode
+npm run build               # production build
+npm run start                # run the built app (also applies migrations)
+npx prisma migrate dev      # create a new migration after editing prisma/schema.prisma (local)
+npx prisma migrate deploy   # apply migrations non-interactively (used on Render)
+npx prisma studio            # browse/edit the DB data in a browser
+npm run seed:invoices        # (re)generate the 3 test PDF invoices
 ```

@@ -7,7 +7,7 @@ import { getObject } from '@/lib/storage';
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const request = await prisma.paymentRequest.findUnique({ where: { id } });
-  if (!request) return NextResponse.json({ error: 'Заявка не найдена' }, { status: 404 });
+  if (!request) return NextResponse.json({ error: 'Request not found' }, { status: 404 });
 
   const buffer = await getObject(request.fileKey);
   return new NextResponse(buffer as unknown as BodyInit, {

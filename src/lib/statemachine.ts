@@ -36,7 +36,7 @@ export async function transition(opts: TransitionOptions) {
     const allowed = ALLOWED[current.status] ?? [];
     if (!allowed.includes(opts.to)) {
       throw new TransitionError(
-        `Переход ${current.status} -> ${opts.to} недопустим для заявки ${opts.requestId}`
+        `Transition ${current.status} -> ${opts.to} is not allowed for request ${opts.requestId}`
       );
     }
 
