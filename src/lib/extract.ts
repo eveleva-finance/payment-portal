@@ -74,7 +74,7 @@ const LABELS: Array<{ field: keyof ExtractedFields; phrases: string[] }> = [
     phrases: [
       'invoice no', 'invoice number', 'invoice #', 'inv no', 'inv #', 'inv#',
       'номер рахунку-фактури', 'рахунок-фактура №', '№ рахунку-фактури',
-      'номер рахунка', 'счет №', 'счёт №',
+      'номер рахунка', 'счет №', 'счёт №', 'акт-рахунок №', 'акт-рахунок no',
     ],
   },
   {
@@ -82,6 +82,11 @@ const LABELS: Array<{ field: keyof ExtractedFields; phrases: string[] }> = [
     phrases: [
       'invoice date', 'date of issue', 'date of invoice', 'bill date', 'billing date',
       'дата рахунку', 'дата рахунка', 'дата виставлення', 'дата счета',
+      // Not a date label by itself, but Ukrainian "Акт-Рахунок" documents
+      // often print the date glued onto this "place of execution" line with
+      // no separator at all; parseDate searches for a date pattern anywhere
+      // in the remainder, so it still finds it.
+      'місце складання',
     ],
   },
   {
@@ -90,13 +95,16 @@ const LABELS: Array<{ field: keyof ExtractedFields; phrases: string[] }> = [
   },
   {
     field: 'vendorName',
-    phrases: ['from', 'vendor', 'seller', 'bill from', 'issued by', 'remit to', 'постачальник', 'продавец'],
+    phrases: [
+      'from', 'vendor', 'seller', 'bill from', 'issued by', 'remit to', 'beneficiary name',
+      'постачальник', 'продавец',
+    ],
   },
   {
     field: 'vendorTaxId',
     phrases: ['tax id', 'vat no', 'vat number', 'vat:', 'код єдрпоу', 'єдрпоу', 'эдрпоу', 'инн'],
   },
-  { field: 'vendorIban', phrases: ['iban'] },
+  { field: 'vendorIban', phrases: ['clabe / iban', 'clabe', 'iban'] },
   { field: 'vendorSwift', phrases: ['swift', 'bic'] },
   {
     field: 'vendorBankCode',
@@ -121,8 +129,9 @@ const LABELS: Array<{ field: keyof ExtractedFields; phrases: string[] }> = [
     field: 'amount',
     phrases: [
       'grand total', 'total due', 'amount due', 'balance due', 'amount payable',
-      'invoice total', 'total amount', 'please pay', 'total:',
-      'сума до сплати', 'всього до сплати', 'до сплати', 'итого',
+      'invoice total', 'total amount', 'please pay', 'total:', 'total',
+      'сума до сплати', 'всього до сплати', 'разом до сплати', 'до сплати', 'итого',
+      'рекомендований аванс',
     ],
   },
   {
@@ -144,11 +153,13 @@ function valueAfterLabel(line: string, phrase: string): string | null {
   const lower = line.toLowerCase();
   if (!lower.startsWith(phrase)) return null;
   const rest = line.slice(phrase.length);
-  // Strips separators and one optional parenthetical aside right after the
-  // label, e.g. "Routing Number (ABA): 121000358" -> "121000358".
-  return normalizeLine(
-    rest.replace(/^[\s:№#\-–—]*(\([^)]*\))?[\s:№#\-–—]*/, '')
-  );
+  // Strips separators, one optional parenthetical aside, and one optional
+  // "/ AliasLabel" second name right after the label — e.g.
+  // "Routing Number (ABA): 121000358" -> "121000358", and
+  // "SWIFT / BIC: CHFGUS44021" -> "CHFGUS44021" rather than "/ BIC: ...".
+  const sep = '[\\s:№#\\-–—]*';
+  const strip = new RegExp(`^${sep}(\\([^)]*\\))?${sep}(/${sep}[A-Za-zА-Яа-яЁёІіЇїЄєҐґ]+)?${sep}`);
+  return normalizeLine(rest.replace(strip, ''));
 }
 
 function parseAmountAndCurrency(raw: string): { amount: string | null; currency: string | null } {
@@ -181,9 +192,15 @@ function parseDate(raw: string): string | null {
     const [, d, mo, y] = m;
     return `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`;
   }
-  m = cleaned.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); // month/day/year (US style)
+  m = cleaned.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); // ambiguous: MM/DD (US) vs DD/MM
   if (m) {
-    const [, mo, d, y] = m;
+    const [, a, b, y] = m;
+    const first = Number.parseInt(a, 10);
+    const second = Number.parseInt(b, 10);
+    // Default to the US convention (month/day), but when the first number
+    // can't possibly be a month (>12), it must be the day instead — e.g.
+    // "24/09/2026" is unambiguously day/month even on a US-issued invoice.
+    const [mo, d] = first > 12 && second <= 12 ? [b, a] : [a, b];
     return `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`;
   }
   const months = [
@@ -215,6 +232,21 @@ function scanIban(text: string): string | null {
 function scanSwift(text: string): string | null {
   const m = text.match(/\b([A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b/);
   return m ? m[1] : null;
+}
+
+// Catches a bare "Invoice <number>" heading with no No./#/colon separator
+// at all (common: "Invoice RES-9662 U"). Only accepted when the token right
+// after "invoice" contains a digit — "Invoice Date"/"Invoice Total"/
+// "Invoice To" never do, so this can't shadow those.
+function scanBareInvoiceNumber(lines: string[]): string | null {
+  for (const line of lines) {
+    const m = line.match(/^invoice\s+(\S.*)$/i);
+    if (!m) continue;
+    const rest = m[1].trim();
+    const firstToken = rest.split(/\s+/)[0];
+    if (/\d/.test(firstToken)) return rest;
+  }
+  return null;
 }
 
 export function extractFields(text: string): { fields: ExtractedFields; confidence: Confidence } {
@@ -279,17 +311,27 @@ export function extractFields(text: string): { fields: ExtractedFields; confiden
   // Fallback for vendor name: many real invoices print the issuing
   // company as the very first line of the page (a letterhead), with no
   // "From:"/"Vendor:" label at all. Low confidence since it's a guess,
-  // not a label match, and skipped for generic document headings.
+  // not a label match, and skipped for generic document headings and
+  // section/address headers, which a real letterhead line never is.
   if (!fields.vendorName && lines[0]) {
-    const genericHeadings = ['invoice', 'tax invoice', 'receipt', 'bill', 'statement', 'invoice/receipt'];
+    const genericHeadings = [
+      'invoice', 'tax invoice', 'receipt', 'bill', 'statement', 'invoice/receipt',
+      'shipping address', 'billing address', 'bill to', 'ship to', 'sold to',
+      'remit to', 'invoice to', 'customer', 'page',
+    ];
     const firstLine = lines[0];
-    if (
-      !genericHeadings.includes(firstLine.toLowerCase()) &&
-      firstLine.length >= 3 &&
-      firstLine.length <= 80
-    ) {
+    const looksLikeHeading = genericHeadings.some((h) => firstLine.toLowerCase().startsWith(h));
+    if (!looksLikeHeading && firstLine.length >= 3 && firstLine.length <= 80) {
       fields.vendorName = firstLine;
       confidence.vendorName = 0.3;
+    }
+  }
+
+  if (!fields.invoiceNumber) {
+    const bare = scanBareInvoiceNumber(lines);
+    if (bare) {
+      fields.invoiceNumber = bare;
+      confidence.invoiceNumber = 0.5;
     }
   }
 
