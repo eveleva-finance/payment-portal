@@ -72,14 +72,17 @@ const LABELS: Array<{ field: keyof ExtractedFields; phrases: string[] }> = [
   {
     field: 'invoiceNumber',
     phrases: [
-      'invoice no', 'invoice number', 'invoice #',
+      'invoice no', 'invoice number', 'invoice #', 'inv no', 'inv #', 'inv#',
       'номер рахунку-фактури', 'рахунок-фактура №', '№ рахунку-фактури',
       'номер рахунка', 'счет №', 'счёт №',
     ],
   },
   {
     field: 'invoiceDate',
-    phrases: ['invoice date', 'date of issue', 'дата рахунку', 'дата рахунка', 'дата виставлення', 'дата счета'],
+    phrases: [
+      'invoice date', 'date of issue', 'date of invoice', 'bill date', 'billing date',
+      'дата рахунку', 'дата рахунка', 'дата виставлення', 'дата счета',
+    ],
   },
   {
     field: 'dueDate',
@@ -97,11 +100,14 @@ const LABELS: Array<{ field: keyof ExtractedFields; phrases: string[] }> = [
   { field: 'vendorSwift', phrases: ['swift', 'bic'] },
   {
     field: 'vendorBankCode',
-    phrases: ['routing number', 'aba', 'sort code', 'мфо'],
+    phrases: ['routing number', 'routing #', 'routing:', 'aba', 'sort code', 'мфо'],
   },
   {
     field: 'vendorAccountNumber',
-    phrases: ['account no', 'account number', 'a/c', 'рахунок отримувача', 'р/с'],
+    phrases: [
+      'account no', 'account number', 'account #', 'acct no', 'acct #', 'acct#', 'a/c',
+      'рахунок отримувача', 'р/с',
+    ],
   },
   {
     field: 'vendorBankName',
@@ -114,13 +120,14 @@ const LABELS: Array<{ field: keyof ExtractedFields; phrases: string[] }> = [
   {
     field: 'amount',
     phrases: [
-      'grand total', 'total due', 'amount due', 'total:',
+      'grand total', 'total due', 'amount due', 'balance due', 'amount payable',
+      'invoice total', 'total amount', 'please pay', 'total:',
       'сума до сплати', 'всього до сплати', 'до сплати', 'итого',
     ],
   },
   {
     field: 'description',
-    phrases: ['description', 'purpose of payment', 'for:', 'призначення платежу', 'назначение платежа'],
+    phrases: ['description:', 'purpose of payment', 'for:', 'призначення платежу', 'назначение платежа'],
   },
 ];
 
@@ -179,15 +186,22 @@ function parseDate(raw: string): string | null {
     const [, mo, d, y] = m;
     return `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`;
   }
+  const months = [
+    'january', 'february', 'march', 'april', 'may', 'june',
+    'july', 'august', 'september', 'october', 'november', 'december',
+  ];
   m = cleaned.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/); // 14 March 2026
   if (m) {
-    const months = [
-      'january', 'february', 'march', 'april', 'may', 'june',
-      'july', 'august', 'september', 'october', 'november', 'december',
-    ];
     const idx = months.indexOf(m[2].toLowerCase());
     if (idx >= 0) {
       return `${m[3]}-${String(idx + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    }
+  }
+  m = cleaned.match(/([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/); // March 14, 2026 (US style)
+  if (m) {
+    const idx = months.indexOf(m[1].toLowerCase());
+    if (idx >= 0) {
+      return `${m[3]}-${String(idx + 1).padStart(2, '0')}-${m[2].padStart(2, '0')}`;
     }
   }
   return null;
@@ -259,6 +273,23 @@ export function extractFields(text: string): { fields: ExtractedFields; confiden
         fields[field] = value;
         confidence[field] = sourceConfidence;
       }
+    }
+  }
+
+  // Fallback for vendor name: many real invoices print the issuing
+  // company as the very first line of the page (a letterhead), with no
+  // "From:"/"Vendor:" label at all. Low confidence since it's a guess,
+  // not a label match, and skipped for generic document headings.
+  if (!fields.vendorName && lines[0]) {
+    const genericHeadings = ['invoice', 'tax invoice', 'receipt', 'bill', 'statement', 'invoice/receipt'];
+    const firstLine = lines[0];
+    if (
+      !genericHeadings.includes(firstLine.toLowerCase()) &&
+      firstLine.length >= 3 &&
+      firstLine.length <= 80
+    ) {
+      fields.vendorName = firstLine;
+      confidence.vendorName = 0.3;
     }
   }
 
