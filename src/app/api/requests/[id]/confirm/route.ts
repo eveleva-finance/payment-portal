@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { transition, appendEvent, TransitionError } from '@/lib/statemachine';
 import { matchBeneficiary } from '@/lib/beneficiary';
+import { requiresPurposeCode, isValidPurposeCode } from '@/lib/purposeCodes';
 
 const EDITABLE_TEXT_FIELDS = [
   'vendorName',
@@ -17,6 +18,7 @@ const EDITABLE_TEXT_FIELDS = [
   'invoiceNumber',
   'currency',
   'description',
+  'purposeCode',
 ] as const;
 
 const EDITABLE_DATE_FIELDS = ['invoiceDate', 'dueDate'] as const;
@@ -51,6 +53,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
   if (!asNullableString(body.vendorName)) {
     return NextResponse.json({ error: 'Enter the vendor' }, { status: 400 });
+  }
+
+  // §11 item 6: a structured purpose-of-payment code is required for
+  // currencies that need one (seeded: UAH, PLN — see src/lib/purposeCodes.ts).
+  const purposeCode = asNullableString(body.purposeCode);
+  if (requiresPurposeCode(currency)) {
+    if (!purposeCode || !isValidPurposeCode(currency, purposeCode)) {
+      return NextResponse.json(
+        { error: `Select a valid purpose-of-payment code for ${currency} payments` },
+        { status: 400 }
+      );
+    }
   }
 
   const data: Record<string, unknown> = { amount: amountRaw, currency };

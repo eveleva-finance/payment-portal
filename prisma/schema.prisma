@@ -61,6 +61,10 @@ model PaymentRequest {
   amount              Decimal?  @db.Decimal(18, 2)
   currency            String?
   description         String?
+  // §11 item 6: a structured purpose-of-payment code, required for
+  // jurisdictions that mandate one (seeded here for UAH and PLN — see
+  // src/lib/purposeCodes.ts). Null for every other currency.
+  purposeCode         String?
 
   // what the extractor originally produced, kept even after the requester edits —
   // a lightweight stand-in for request_field_provenance in the full design
@@ -110,6 +114,13 @@ model Beneficiary {
   verifiedBy String?
   verifiedAt DateTime?
 
+  // §6a: required above `vendor_two_verifier_threshold_usd` — a second,
+  // different Vendor Administrator independently confirming the same
+  // record. Left null when the triggering request's amount is below the
+  // threshold.
+  secondVerifiedBy String?
+  secondVerifiedAt DateTime?
+
   // The record this one replaced, if any. One-to-one self-relation: this
   // row names its predecessor; the predecessor's `supersededBy` is the
   // reverse side, set automatically by Prisma.
@@ -149,12 +160,51 @@ model PaymentInstruction {
 
   rail String // 'iban' | 'local' | 'unknown' — which fields identify the account
 
+  // §3 `payment_means`: the rail resolved from currency (see
+  // src/lib/paymentMeans.ts), independent of `rail` above, which instead
+  // reflects which creditor fields happen to be present. Null currency
+  // combinations with no active payment means never reach this point —
+  // see the approval gate in the review route.
+  paymentMeansRail  String?
+  paymentMeansLabel String?
+
+  // §11 item 6: the structured purpose-of-payment code, snapshotted from
+  // the request's confirmed value where one was required.
+  purposeCode String?
+
   validationStatus ValidationStatus @default(NOT_CHECKED)
   validationErrors Json?
 
   createdAt DateTime @default(now())
 
   @@map("payment_instructions")
+}
+
+// Phase 2 (demo slice, seed data only): a stand-in for §3's
+// `bank_export_templates` — "one row per payer_entity_id × bank × format
+// ... Adding a bank is a config row." This demo has no payer-entity model
+// and no batch exporter (building the actual export file is Phase 4, per
+// §11 item 2's "ahead of the exporter itself, which is Phase 4"); these
+// rows exist to show the shape of that config and are seeded, read-only
+// reference data, not wired into any export action.
+model BankExportTemplate {
+  id     String @id @default(uuid())
+  bank   String
+  country String
+  format String // 'csv' | 'pain001' | 'json'
+
+  // ordered column list: [{ column: 'Account', source: 'creditorIban', note: '...' }, ...]
+  columnSpec Json
+
+  delimiter        String?
+  dateFormat       String?
+  decimalSeparator String?
+  active           Boolean @default(true)
+
+  createdAt DateTime @default(now())
+
+  @@unique([bank, country, format])
+  @@map("bank_export_templates")
 }
 
 // Append-only audit journal. A trigger (see migration.sql) blocks UPDATE/DELETE

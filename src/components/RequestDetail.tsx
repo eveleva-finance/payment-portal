@@ -14,6 +14,8 @@ import {
   confidenceClass,
   confidenceLabel,
 } from '@/lib/labels';
+import { VENDOR_ADMINISTRATORS, needsSecondVerifier, VENDOR_TWO_VERIFIER_THRESHOLD_USD } from '@/lib/roles';
+import { requiresPurposeCode, PURPOSE_CODES_BY_CURRENCY } from '@/lib/purposeCodes';
 
 export interface SerializedEvent {
   id: string;
@@ -48,6 +50,7 @@ export interface SerializedRequest {
   amount: string | null;
   currency: string | null;
   description: string | null;
+  purposeCode: string | null;
   extractionConfidence: Record<string, number> | null;
   requesterName: string;
   fcName: string;
@@ -59,9 +62,14 @@ export interface SerializedRequest {
     verified: boolean;
     verifiedBy: string | null;
     verifiedAt: string | null;
+    secondVerifiedBy: string | null;
+    secondVerifiedAt: string | null;
   } | null;
   paymentInstruction: {
     rail: string;
+    paymentMeansRail: string | null;
+    paymentMeansLabel: string | null;
+    purposeCode: string | null;
     validationStatus: ValidationStatus;
     validationErrors: string[] | null;
   } | null;
@@ -151,7 +159,7 @@ export default function RequestDetail({ request }: { request: SerializedRequest 
                 the design doc — this demo stops at building and validating it.
               </p>
               {request.beneficiaryStatus && (
-                <BeneficiaryBanner status={request.beneficiaryStatus} beneficiary={request.beneficiary} />
+                <BeneficiaryBanner status={request.beneficiaryStatus} beneficiary={request.beneficiary} amount={request.amount} />
               )}
               {request.paymentInstruction && <PaymentInstructionSummary instruction={request.paymentInstruction} />}
             </section>
@@ -180,12 +188,15 @@ function ConfirmPanel({ request }: { request: SerializedRequest }) {
     Object.fromEntries(FIELD_META.map((f) => [f.key, request[f.key] ?? ''])) as Record<FieldKey, string>
   );
   const [actor, setActor] = useState(request.requesterName);
+  const [purposeCode, setPurposeCode] = useState(request.purposeCode ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function set(key: FieldKey, value: string) {
     setValues((prev) => ({ ...prev, [key]: value }));
   }
+
+  const purposeCodeOptions = PURPOSE_CODES_BY_CURRENCY[values.currency.toUpperCase()];
 
   async function handleConfirm(e: React.FormEvent) {
     e.preventDefault();
@@ -195,7 +206,7 @@ function ConfirmPanel({ request }: { request: SerializedRequest }) {
       const res = await fetch(`/api/requests/${request.id}/confirm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...values, actor }),
+        body: JSON.stringify({ ...values, actor, purposeCode }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to confirm the request');
@@ -239,6 +250,19 @@ function ConfirmPanel({ request }: { request: SerializedRequest }) {
             </div>
           );
         })}
+        {purposeCodeOptions && (
+          <div className="field-row">
+            <label htmlFor="purposeCode">Purpose-of-payment code (required for {values.currency})</label>
+            <select id="purposeCode" value={purposeCode} onChange={(e) => setPurposeCode(e.target.value)}>
+              <option value="">— select —</option>
+              {purposeCodeOptions.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} — {c.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="actions">
           <button type="submit" className="primary" disabled={busy}>
             {busy ? 'Confirming…' : 'Confirm and send for review'}
@@ -279,6 +303,12 @@ function ReadOnlyFields({ request }: { request: SerializedRequest }) {
               </tr>
             );
           })}
+          {requiresPurposeCode(request.currency) && (
+            <tr>
+              <th>Purpose-of-payment code</th>
+              <td className="mono">{request.purposeCode ?? '—'}</td>
+            </tr>
+          )}
         </tbody>
       </table>
     </section>
@@ -292,9 +322,14 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const needsVerification =
-    (request.beneficiaryStatus === 'NEW' || request.beneficiaryStatus === 'MISMATCH') &&
-    !request.beneficiary?.verified;
+  const isNewOrChanged = request.beneficiaryStatus === 'NEW' || request.beneficiaryStatus === 'MISMATCH';
+  const needsFirstVerification = isNewOrChanged && !request.beneficiary?.verified;
+  const needsSecondVerification =
+    isNewOrChanged &&
+    !!request.beneficiary?.verified &&
+    needsSecondVerifier(request.amount) &&
+    !request.beneficiary?.secondVerifiedBy;
+  const needsVerification = needsFirstVerification || needsSecondVerification;
 
   async function act(action: 'approve' | 'reject' | 'return') {
     setError(null);
@@ -324,9 +359,12 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
       <h2>Financial Controller review</h2>
       {error && <div className="error-banner">{error}</div>}
       {request.beneficiaryStatus && (
-        <BeneficiaryBanner status={request.beneficiaryStatus} beneficiary={request.beneficiary} />
+        <BeneficiaryBanner status={request.beneficiaryStatus} beneficiary={request.beneficiary} amount={request.amount} />
       )}
-      {needsVerification && <VerifyBeneficiaryAction requestId={request.id} />}
+      {needsFirstVerification && <VerifyBeneficiaryAction requestId={request.id} step="first" />}
+      {needsSecondVerification && (
+        <VerifyBeneficiaryAction requestId={request.id} step="second" excludeName={request.beneficiary?.verifiedBy ?? undefined} />
+      )}
       <div className="field-row">
         <label htmlFor="fc">Controller</label>
         <input id="fc" type="text" value={actor} onChange={(e) => setActor(e.target.value)} />
@@ -358,11 +396,14 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
 function BeneficiaryBanner({
   status,
   beneficiary,
+  amount,
 }: {
   status: BeneficiaryStatus;
   beneficiary: SerializedRequest['beneficiary'];
+  amount?: string | null;
 }) {
   const noticeClass = status === 'MATCHED' ? 'notice-good' : status === 'MISMATCH' ? 'notice-bad' : 'notice-warn';
+  const secondRequired = needsSecondVerifier(amount);
   return (
     <div className={`notice ${noticeClass}`}>
       <strong>Beneficiary:</strong> {BENEFICIARY_STATUS_LABELS[status]}
@@ -371,13 +412,29 @@ function BeneficiaryBanner({
           Verified by {beneficiary.verifiedBy} on {formatDateTime(beneficiary.verifiedAt)}.
         </p>
       )}
+      {beneficiary?.verified && secondRequired && (
+        <p>
+          {beneficiary.secondVerifiedBy
+            ? `Second-verified by ${beneficiary.secondVerifiedBy} on ${formatDateTime(beneficiary.secondVerifiedAt)}.`
+            : `This request is at or above $${VENDOR_TWO_VERIFIER_THRESHOLD_USD.toLocaleString('en-US')} — a second, independent Vendor Administrator must also verify before approval.`}
+        </p>
+      )}
     </div>
   );
 }
 
-function VerifyBeneficiaryAction({ requestId }: { requestId: string }) {
+function VerifyBeneficiaryAction({
+  requestId,
+  step,
+  excludeName,
+}: {
+  requestId: string;
+  step: 'first' | 'second';
+  excludeName?: string;
+}) {
   const router = useRouter();
-  const [actor, setActor] = useState('Vendor Administrator');
+  const candidates = VENDOR_ADMINISTRATORS.filter((a) => a.name !== excludeName);
+  const [actor, setActor] = useState(candidates[0]?.name ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -400,16 +457,35 @@ function VerifyBeneficiaryAction({ requestId }: { requestId: string }) {
     }
   }
 
+  const label = step === 'first' ? 'Vendor Administrator' : 'Second Vendor Administrator (must differ from the first)';
+
   return (
     <div className="field-row">
       {error && <div className="error-banner">{error}</div>}
-      <label htmlFor="vendor-admin">Vendor Administrator</label>
+      <label htmlFor={`vendor-admin-${step}`}>{label}</label>
       <div className="row-2">
-        <input id="vendor-admin" type="text" value={actor} onChange={(e) => setActor(e.target.value)} />
+        <input
+          id={`vendor-admin-${step}`}
+          type="text"
+          list="vendor-administrators"
+          value={actor}
+          onChange={(e) => setActor(e.target.value)}
+        />
         <button type="button" className="secondary" disabled={busy} onClick={verify}>
-          {busy ? 'Verifying…' : 'Verify beneficiary'}
+          {busy ? 'Verifying…' : step === 'first' ? 'Verify beneficiary' : 'Confirm second verification'}
         </button>
       </div>
+      <datalist id="vendor-administrators">
+        {candidates.map((a) => (
+          <option key={a.name} value={a.name}>
+            {a.isDeputy ? 'Deputy' : 'Vendor Administrator'}
+          </option>
+        ))}
+      </datalist>
+      <p className="hint">
+        Only the named Vendor Administrator or their deputy may verify a beneficiary, and they must be independent of
+        this request&apos;s requester and Financial Controller.
+      </p>
     </div>
   );
 }
@@ -431,6 +507,17 @@ function PaymentInstructionSummary({
       {VALIDATION_STATUS_LABELS[instruction.validationStatus]}
       {instruction.validationErrors && instruction.validationErrors.length > 0 && (
         <p>{instruction.validationErrors.join('; ')}</p>
+      )}
+      {instruction.paymentMeansLabel && (
+        <p>
+          Payment means: {instruction.paymentMeansLabel}
+          {instruction.purposeCode && (
+            <>
+              {' '}
+              · Purpose code: <span className="mono">{instruction.purposeCode}</span>
+            </>
+          )}
+        </p>
       )}
     </div>
   );

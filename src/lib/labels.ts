@@ -30,6 +30,7 @@ export const EVENT_LABELS: Record<string, string> = {
   returned: 'Returned to requester for correction',
   beneficiary_matched: 'Beneficiary matched against registry',
   beneficiary_verified: 'Beneficiary verified',
+  beneficiary_second_verified: 'Beneficiary second-verified',
   payment_instruction_built: 'Payment instruction built',
 };
 

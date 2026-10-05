@@ -4,6 +4,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { transition, appendEvent, TransitionError } from '@/lib/statemachine';
 import { buildPaymentInstruction } from '@/lib/paymentInstruction';
+import { needsSecondVerifier, VENDOR_TWO_VERIFIER_THRESHOLD_USD } from '@/lib/roles';
+import { resolvePaymentMeans } from '@/lib/paymentMeans';
 import type { RequestStatus } from '@prisma/client';
 
 type Action = 'approve' | 'reject' | 'return';
@@ -45,6 +47,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     );
   }
 
+  // §3 payment means: a currency with no active row cannot reach Payment
+  // Ready in the full design — simplified here to a hard block on approval,
+  // since this demo has no separate payment-execution stage.
+  const paymentMeans = resolvePaymentMeans(current.currency);
+  if (action === 'approve' && !paymentMeans.active) {
+    return NextResponse.json(
+      {
+        error: current.currency
+          ? `No active payment means for currency "${current.currency}" — this payer entity isn't confirmed to pay in it yet`
+          : 'No currency on this request — cannot resolve a payment means',
+      },
+      { status: 409 }
+    );
+  }
+
   // Phase 2: a first payment to a vendor, or one whose bank details just
   // changed, blocks approval until a Vendor Administrator verifies the
   // beneficiary record — mirroring §4's "a request with a new or
@@ -55,6 +72,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!current.beneficiary?.verified) {
       return NextResponse.json(
         { error: 'This vendor\'s beneficiary record must be verified before the request can be approved' },
+        { status: 409 }
+      );
+    }
+    if (needsSecondVerifier(current.amount?.toString() ?? null) && !current.beneficiary.secondVerifiedBy) {
+      return NextResponse.json(
+        {
+          error: `This request is at or above $${VENDOR_TWO_VERIFIER_THRESHOLD_USD.toLocaleString(
+            'en-US'
+          )} — a second Vendor Administrator must independently verify the beneficiary before approval`,
+        },
         { status: 409 }
       );
     }
@@ -73,25 +100,33 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     });
 
     if (action === 'approve') {
-      const instruction = await buildPaymentInstruction(id, updated.amount!.toString(), updated.currency!, {
-        vendorName: updated.vendorName!,
-        iban: updated.vendorIban,
-        accountNumber: updated.vendorAccountNumber,
-        swift: updated.vendorSwift,
-        bankCode: updated.vendorBankCode,
-        bankName: updated.vendorBankName,
-        bankAddress: updated.vendorBankAddress,
-      });
+      const instruction = await buildPaymentInstruction(
+        id,
+        updated.amount!.toString(),
+        updated.currency!,
+        {
+          vendorName: updated.vendorName!,
+          iban: updated.vendorIban,
+          accountNumber: updated.vendorAccountNumber,
+          swift: updated.vendorSwift,
+          bankCode: updated.vendorBankCode,
+          bankName: updated.vendorBankName,
+          bankAddress: updated.vendorBankAddress,
+        },
+        { rail: paymentMeans.rail, label: paymentMeans.label },
+        updated.purposeCode
+      );
       await appendEvent({
         requestId: id,
         eventType: 'payment_instruction_built',
         actor: 'system',
-        comment:
+        comment: `${
           instruction.validationStatus === 'VALID'
             ? `Payment instruction built and validated for the ${instruction.rail} rail.`
             : instruction.validationStatus === 'INVALID'
               ? `Payment instruction built, but validation failed: ${(instruction.validationErrors as string[]).join('; ')}`
-              : 'Payment instruction built; no rail-specific checksum applies to these details.',
+              : 'Payment instruction built; no rail-specific checksum applies to these details.'
+        }${paymentMeans.label ? ` Payment means: ${paymentMeans.label}.` : ''}`,
       });
     }
 

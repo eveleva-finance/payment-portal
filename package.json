@@ -5,12 +5,13 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "prisma migrate deploy && next start",
+    "start": "prisma migrate deploy && npm run seed:bank-templates && next start",
     "lint": "next lint",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
     "prisma:migrate:dev": "prisma migrate dev",
     "seed:invoices": "tsx scripts/generate-test-invoices.ts",
+    "seed:bank-templates": "tsx scripts/seed-bank-export-templates.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {
