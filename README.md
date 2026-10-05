@@ -25,7 +25,7 @@ This is a demo, not a full implementation of the design doc. It's deliberately s
 - **Next.js 16 (App Router) + TypeScript** — one deployable, pages and API routes in a single app.
 - **PostgreSQL** via Prisma — in production this is a plain Postgres database hosted on Supabase (Supabase is used purely as Postgres hosting, no Row Level Security, Realtime, or other add-ons).
 - **Object storage** — Supabase Storage, but over the plain S3 protocol via `@aws-sdk/client-s3` (no Supabase-specific SDK). Locally, if the S3 variables aren't set, files are simply saved to disk.
-- **pdf-parse** — extracts the PDF's text layer, no OCR and no calls to any AI/LLM API.
+- **pdfjs-dist** — extracts the PDF's text layer, no OCR and no calls to any AI/LLM API. Requires **Node.js ≥ 22.13** (see `.node-version` / `package.json#engines`) — an earlier attempt used the unmaintained `pdf-parse` wrapper, which threw on at least one production host on a file that parsed fine everywhere else.
 - Every service used (Supabase, Render) is on a free tier.
 
 ## Repository layout
@@ -53,7 +53,7 @@ payment-portal/
 
 ## Running locally
 
-You'll need: **Node.js 20+** and access to any **PostgreSQL** database (easiest: a local Postgres, or a free Supabase project — see below).
+You'll need: **Node.js 22.13+** (pinned in `.node-version`; `pdfjs-dist` requires it) and access to any **PostgreSQL** database (easiest: a local Postgres, or a free Supabase project — see below).
 
 1. Install dependencies:
 
@@ -174,6 +174,8 @@ The app talks to this bucket through the plain `@aws-sdk/client-s3` (see `src/li
 6. Save and deploy. Render will build the project, apply Prisma migrations against the Supabase database on start, and run `next start`.
 
 **If, after a successful deploy, the app crashes with an error like `The table 'public.payment_requests' does not exist`** — it means `DATABASE_URL` wasn't set (or pointed somewhere else) at the very first start, so migrations never ran. Check the environment variable and trigger a Manual Deploy again — `npm run start` will apply migrations on the next boot.
+
+**If every uploaded invoice comes back with "Couldn't read the PDF's text layer (likely a scan)", even for a file that works everywhere else** — Render picked a Node.js version older than the `pdfjs-dist` library needs (≥ 22.13). Render normally reads the committed `.node-version` file automatically, but a service created before that file existed may have an explicit Node version pinned in its own settings that overrides it: check **Dashboard → your service → Settings → Environment → `NODE_VERSION`** and either remove that override or set it to match `.node-version`, then redeploy.
 
 Render's free plan puts the app to sleep after a period of inactivity and wakes it on the next request (normal for a demo — the first request after idling will take a few seconds longer).
 
