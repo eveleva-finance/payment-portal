@@ -110,3 +110,13 @@ export async function verifyBeneficiary(beneficiaryId: string, verifiedBy: strin
     data: { verified: true, verifiedBy, verifiedAt: new Date() },
   });
 }
+
+// §6a: the second, independent confirmation required above
+// `vendor_two_verifier_threshold_usd` — a different Vendor Administrator
+// than the one who did the first verification.
+export async function secondVerifyBeneficiary(beneficiaryId: string, verifiedBy: string): Promise<Beneficiary> {
+  return prisma.beneficiary.update({
+    where: { id: beneficiaryId },
+    data: { secondVerifiedBy: verifiedBy, secondVerifiedAt: new Date() },
+  });
+}

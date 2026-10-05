@@ -180,7 +180,37 @@ async function main() {
     { text: 'SWIFT: MEROCY2N' },
   ]);
 
-  console.log(`Done: 5 test invoices saved to ${OUT_DIR}`);
+  // 6) New vendor, USD, amount at/above the §6a second-verifier threshold
+  // ($10,000) — demonstrates that a NEW beneficiary this large needs two
+  // independent Vendor Administrators to verify before approval, not one.
+  await renderInvoice('invoice-6-highland-usd-large.pdf', [
+    { text: 'Highland Industrial Partners LLC', size: 18, gap: 4 },
+    { text: '77 Foundry Row, Pittsburgh, PA 15222, USA', gap: 12 },
+
+    { text: 'INVOICE', size: 14, gap: 10 },
+
+    { text: 'Invoice Number: HIP-2026-0231' },
+    { text: 'Invoice Date: 06/01/2026' },
+    { text: 'Due Date: 07/01/2026', gap: 10 },
+
+    { text: 'Bill To: Provectus LLC, 340 Main Street, Los Angeles, CA, USA', gap: 10 },
+
+    { text: 'From: Highland Industrial Partners LLC' },
+    { text: 'Tax ID: 25-7788990', gap: 10 },
+
+    { text: 'Description: Data center hardware refresh - phase 1 procurement', gap: 14 },
+
+    { text: 'Total Due: $ 18,500.00', size: 13, gap: 14 },
+
+    { text: 'Payment details', size: 12, gap: 6 },
+    { text: 'Bank Name: Keystone Commercial Bank' },
+    { text: 'Bank Address: 400 Grant St, Pittsburgh, PA 15219, USA' },
+    { text: 'Account Number: 0067741203' },
+    { text: 'Routing Number (ABA): 043000261' },
+    { text: 'SWIFT: KCBKUS44' },
+  ]);
+
+  console.log(`Done: 6 test invoices saved to ${OUT_DIR}`);
 }
 
 main().catch((err) => {

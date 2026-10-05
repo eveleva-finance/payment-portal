@@ -9,9 +9,9 @@ A working demo of Phases 1 and 2 of the payment request portal from [`payment-re
 This is a demo, not a full implementation of the design doc. It's deliberately simple and uses no paid services:
 
 - **Phase 1 — included**: PDF upload, field extraction from the PDF's text layer (no OCR, no paid AI — just keyword heuristics in English/Ukrainian/Russian), a review-and-confirm screen, a simplified status chain `Extracting → Awaiting Confirmation → FC Review → Approved/Rejected`, an immutable event journal (written to the DB, with `UPDATE`/`DELETE` blocked by a Postgres trigger).
-- **Phase 2 — included**: a beneficiary registry matched by vendor name, with the design doc's `beneficiary_status` concept (`NEW` / `MATCHED` / `MISMATCH`) shown on the review screen; bank-detail changes never edit a record in place — they supersede it with a new, unverified one; approval is blocked for a `NEW` or `MISMATCH` beneficiary until it's verified (a one-click stand-in for the full design's evidence-and-second-verifier flow); an immutable payment-instruction snapshot built on approval, with real checksum validation (IBAN's ISO 7064 MOD 97-10, the US ABA routing-number check digit, and a SWIFT/BIC format check).
-- **Not included** (these are later phases per the design doc, see section 12): the three-stage budget owner → controller → CFO chain, thresholds and `routing_config`, recurring-payment mandates, the Vendor Administrator role with evidence upload and a second verifier above a threshold, `bank_export_templates` and actually exporting a batch file to a bank, the Slack bot, Cloudflare Access authentication, the Google Sheet mirror.
-- For the demo, the "requester", "Financial Controller" and "Vendor Administrator" roles are just screens in one interface with no login; who uses them and how is set manually (a name field in each form).
+- **Phase 2 — included**: a beneficiary registry matched by vendor name, with the design doc's `beneficiary_status` concept (`NEW` / `MATCHED` / `MISMATCH`) shown on the review screen; bank-detail changes never edit a record in place — they supersede it with a new, unverified one; approval is blocked for a `NEW` or `MISMATCH` beneficiary until it's verified by one of two named Vendor Administrators (`src/lib/roles.ts`), who must be independent of the request's requester and Financial Controller; at or above $10,000 (`VENDOR_TWO_VERIFIER_THRESHOLD_USD`) a second, different Vendor Administrator must independently verify the same record before approval; an immutable payment-instruction snapshot built on approval, with real checksum validation (IBAN's ISO 7064 MOD 97-10, the US ABA routing-number check digit, and a SWIFT/BIC format check).
+- **Not included** (these are later phases per the design doc, see section 12): the three-stage budget owner → controller → CFO chain, thresholds and `routing_config`, recurring-payment mandates, evidence upload for a new beneficiary, `bank_export_templates` and actually exporting a batch file to a bank, the Slack bot, Cloudflare Access authentication, the Google Sheet mirror.
+- For the demo, the "requester" and "Financial Controller" roles are just screens in one interface with no login; who uses them and how is set manually (a name field in each form). The Vendor Administrator and their deputy are the exception: they're a hardcoded, named pair (`Jordan Blake` / `Casey Lin` — see `src/lib/roles.ts`), and the verify-beneficiary API rejects any other name, mirroring the design doc's "one named person creates a payable bank account" control (§6b) — still without the deputy-activation workflow, evidence upload, or callback that the full design adds around it.
 
 ## Stack
 
@@ -32,10 +32,11 @@ payment-portal/
   src/lib/storage.ts            # S3 adapter (Supabase Storage) / local disk
   src/lib/beneficiary.ts        # Phase 2: vendor/bank-details matching against the registry
   src/lib/paymentInstruction.ts # Phase 2: payment instruction snapshot + checksum validation
+  src/lib/roles.ts              # Phase 2: the named Vendor Administrator + deputy, and the second-verifier threshold
   src/app/                      # Next.js pages and API routes
   src/components/               # client components (upload form, request screen)
   scripts/generate-test-invoices.ts  # test PDF invoice generator
-  test-invoices/                # 5 ready-made test invoices
+  test-invoices/                # 6 ready-made test invoices
   assets/fonts/NotoSans.ttf     # font with Cyrillic support for the invoice generator (SIL OFL, free license)
 ```
 
@@ -65,7 +66,7 @@ You'll need: **Node.js 20+** and access to any **PostgreSQL** database (easiest:
    npx prisma migrate deploy
    ```
 
-4. Generate the 5 test invoices (or just use the ready-made files already in `test-invoices/`):
+4. Generate the 6 test invoices (or just use the ready-made files already in `test-invoices/`):
 
    ```bash
    npm run seed:invoices
@@ -85,26 +86,30 @@ You'll need: **Node.js 20+** and access to any **PostgreSQL** database (easiest:
 2. The system creates a request, reads the PDF, and opens its card in status "Awaiting Confirmation" — the fields are already filled in, each one labeled with how confidently it was recognized.
 3. Review/fix the fields and click "Confirm and send for review" — the status becomes "FC Review". At this point the confirmed vendor and bank details are matched against the beneficiary registry.
 4. On the same screen (the controller's role) you'll see a banner naming the beneficiary status:
-   - **New vendor — not yet verified**, or **bank details changed since last payment**: the "Approve" button is disabled until a Vendor Administrator verifies the beneficiary (a name field + "Verify beneficiary" button, right there on the same screen).
+   - **New vendor — not yet verified**, or **bank details changed since last payment**: the "Approve" button is disabled until a Vendor Administrator verifies the beneficiary — a name field (try `Jordan Blake` or `Casey Lin`, the two names the demo recognizes) + "Verify beneficiary" button, right there on the same screen. Any other name is rejected, as is a name matching this request's requester or Financial Controller.
+   - **At or above $10,000**: after that first verification, a second field appears asking for a *different* Vendor Administrator — "Approve" stays disabled until a second, independent name confirms the same record.
    - **Matches this vendor's verified record**: nothing to do, "Approve" works right away.
 5. "Approve", "Reject" (a reason is required), or "Return for correction" (also with a reason; the request goes back to the confirmation screen). On approval, a payment instruction is built and checked against a real checksum for its rail (IBAN or a US ABA routing number) — its result (valid/invalid) shows on the approved request's card.
 6. At the bottom of the card — the journal: who did what, when, and which status transition it triggered. The journal is immutable at the database level: a `request_events` row can be neither changed nor deleted (enforced by a Postgres trigger, not just application code).
 
-## Five test invoices
+## Six test invoices
 
-`test-invoices/` (generated by `scripts/generate-test-invoices.ts`) contains five deliberately different sample PDFs — three to show extraction isn't tuned to one template, two more reusing the same vendor to exercise the beneficiary registry:
+`test-invoices/` (generated by `scripts/generate-test-invoices.ts`) contains six deliberately different sample PDFs — three to show extraction isn't tuned to one template, three more reusing or varying one vendor to exercise the beneficiary registry and the second-verifier threshold:
 
-| File | Vendor | Currency | Bank details | Language | Beneficiary status |
-|---|---|---|---|---|---|
-| `invoice-1-techsupply-usd.pdf` | TechSupply Inc. (USA) | USD | account number + ABA routing number, no IBAN | English | `NEW` (first invoice from this vendor) |
-| `invoice-2-baltic-eur.pdf` | Baltic Logistics SIA (Latvia) | EUR | IBAN + SWIFT | English | `NEW` |
-| `invoice-3-kyivenergobud-uah.pdf` | ТОВ «Київенергобуд» (Ukraine) | UAH | IBAN + MFO | Ukrainian | `NEW` |
-| `invoice-4-techsupply-usd-repeat.pdf` | TechSupply Inc. (USA) | USD | same account/routing number as invoice 1 | English | `MATCHED` — upload invoice 1 first |
-| `invoice-5-techsupply-usd-changed-bank.pdf` | TechSupply Inc. (USA) | USD | a different bank, in a different country, with a deliberately checksum-invalid IBAN | English | `MISMATCH` — upload invoice 1 first; its payment instruction also fails IBAN validation on approval |
+| File | Vendor | Amount | Currency | Bank details | Language | Beneficiary status |
+|---|---|---|---|---|---|---|
+| `invoice-1-techsupply-usd.pdf` | TechSupply Inc. (USA) | $4,250 | USD | account number + ABA routing number, no IBAN | English | `NEW` (first invoice from this vendor) |
+| `invoice-2-baltic-eur.pdf` | Baltic Logistics SIA (Latvia) | €7,380 | EUR | IBAN + SWIFT | English | `NEW` |
+| `invoice-3-kyivenergobud-uah.pdf` | ТОВ «Київенергобуд» (Ukraine) | ₴128,400 | UAH | IBAN + MFO | Ukrainian | `NEW` |
+| `invoice-4-techsupply-usd-repeat.pdf` | TechSupply Inc. (USA) | $1,150 | USD | same account/routing number as invoice 1 | English | `MATCHED` — upload invoice 1 first |
+| `invoice-5-techsupply-usd-changed-bank.pdf` | TechSupply Inc. (USA) | $3,100 | USD | a different bank, in a different country, with a deliberately checksum-invalid IBAN | English | `MISMATCH` — upload invoice 1 first; its payment instruction also fails IBAN validation on approval |
+| `invoice-6-highland-usd-large.pdf` | Highland Industrial Partners LLC (USA) | $18,500 | USD | account number + ABA routing number, no IBAN | English | `NEW`, and **above the $10,000 second-verifier threshold** — needs two different named Vendor Administrators before "Approve" unlocks |
 
 The third invoice is intentionally in Ukrainian — it's sample data exercising the extractor's multilingual label matching (per the design doc's own open question on invoice languages, §11 item 5), not part of the application's own interface.
 
 To see `MATCHED` and `MISMATCH` in action, upload and approve invoice 1 first (so TechSupply Inc. has a verified beneficiary on file), then upload invoice 4 (approves immediately) and invoice 5 (blocked until re-verified, and its payment instruction comes out invalid even after verification — verifying a beneficiary vouches for who it is, not that the IBAN was typed correctly).
+
+To see the second-verifier gate, upload invoice 6 on its own: verify with `Jordan Blake`, note that "Approve" is still disabled, then verify again with `Casey Lin` (the demo's only other recognized name) — "Approve" unlocks only once both have signed off.
 
 Regenerate them (e.g. after editing the script) with `npm run seed:invoices` — the files will be overwritten.
 

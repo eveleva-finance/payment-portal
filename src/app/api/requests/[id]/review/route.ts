@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { transition, appendEvent, TransitionError } from '@/lib/statemachine';
 import { buildPaymentInstruction } from '@/lib/paymentInstruction';
+import { needsSecondVerifier, VENDOR_TWO_VERIFIER_THRESHOLD_USD } from '@/lib/roles';
 import type { RequestStatus } from '@prisma/client';
 
 type Action = 'approve' | 'reject' | 'return';
@@ -55,6 +56,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!current.beneficiary?.verified) {
       return NextResponse.json(
         { error: 'This vendor\'s beneficiary record must be verified before the request can be approved' },
+        { status: 409 }
+      );
+    }
+    if (needsSecondVerifier(current.amount?.toString() ?? null) && !current.beneficiary.secondVerifiedBy) {
+      return NextResponse.json(
+        {
+          error: `This request is at or above $${VENDOR_TWO_VERIFIER_THRESHOLD_USD.toLocaleString(
+            'en-US'
+          )} — a second Vendor Administrator must independently verify the beneficiary before approval`,
+        },
         { status: 409 }
       );
     }

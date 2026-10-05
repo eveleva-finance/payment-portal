@@ -1,0 +1,32 @@
+// Phase 2 (demo slice): a stand-in for §6b's vendor_admin_assignments table —
+// the one named person (and a named deputy) who alone may verify a
+// beneficiary's bank details. This demo has no user/auth system at all, so
+// the list is a hardcoded seed rather than an admin screen; a real
+// deployment would move this into a table the CEO/CFO assign, with
+// `activated_by`/`starts_on`/`ends_on` columns per the design doc.
+export interface VendorAdministrator {
+  name: string;
+  isDeputy: boolean;
+}
+
+export const VENDOR_ADMINISTRATORS: VendorAdministrator[] = [
+  { name: 'Jordan Blake', isDeputy: false },
+  { name: 'Casey Lin', isDeputy: true },
+];
+
+export function isVendorAdministrator(name: string): boolean {
+  const n = name.trim().toLowerCase();
+  return VENDOR_ADMINISTRATORS.some((a) => a.name.toLowerCase() === n);
+}
+
+// §6a: "a second verifier and a callback" above this amount. The design doc
+// computes this against `amount_usd`; this demo has no FX conversion (an
+// open question in the design doc itself, see §12 item 15), so it's applied
+// to the request's amount as entered, regardless of currency.
+export const VENDOR_TWO_VERIFIER_THRESHOLD_USD = 10000;
+
+export function needsSecondVerifier(amount: string | null | undefined): boolean {
+  if (!amount) return false;
+  const n = Number.parseFloat(amount);
+  return !Number.isNaN(n) && n >= VENDOR_TWO_VERIFIER_THRESHOLD_USD;
+}

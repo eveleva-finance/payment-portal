@@ -61,6 +61,10 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
           verified: request.beneficiary.verified,
           verifiedBy: request.beneficiary.verifiedBy,
           verifiedAt: request.beneficiary.verifiedAt ? request.beneficiary.verifiedAt.toISOString() : null,
+          secondVerifiedBy: request.beneficiary.secondVerifiedBy,
+          secondVerifiedAt: request.beneficiary.secondVerifiedAt
+            ? request.beneficiary.secondVerifiedAt.toISOString()
+            : null,
         }
       : null,
     paymentInstruction: request.paymentInstruction

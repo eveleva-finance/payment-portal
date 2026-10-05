@@ -110,6 +110,13 @@ model Beneficiary {
   verifiedBy String?
   verifiedAt DateTime?
 
+  // §6a: required above `vendor_two_verifier_threshold_usd` — a second,
+  // different Vendor Administrator independently confirming the same
+  // record. Left null when the triggering request's amount is below the
+  // threshold.
+  secondVerifiedBy String?
+  secondVerifiedAt DateTime?
+
   // The record this one replaced, if any. One-to-one self-relation: this
   // row names its predecessor; the predecessor's `supersededBy` is the
   // reverse side, set automatically by Prisma.

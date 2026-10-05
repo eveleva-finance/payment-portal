@@ -14,6 +14,7 @@ import {
   confidenceClass,
   confidenceLabel,
 } from '@/lib/labels';
+import { VENDOR_ADMINISTRATORS, needsSecondVerifier, VENDOR_TWO_VERIFIER_THRESHOLD_USD } from '@/lib/roles';
 
 export interface SerializedEvent {
   id: string;
@@ -59,6 +60,8 @@ export interface SerializedRequest {
     verified: boolean;
     verifiedBy: string | null;
     verifiedAt: string | null;
+    secondVerifiedBy: string | null;
+    secondVerifiedAt: string | null;
   } | null;
   paymentInstruction: {
     rail: string;
@@ -151,7 +154,7 @@ export default function RequestDetail({ request }: { request: SerializedRequest 
                 the design doc — this demo stops at building and validating it.
               </p>
               {request.beneficiaryStatus && (
-                <BeneficiaryBanner status={request.beneficiaryStatus} beneficiary={request.beneficiary} />
+                <BeneficiaryBanner status={request.beneficiaryStatus} beneficiary={request.beneficiary} amount={request.amount} />
               )}
               {request.paymentInstruction && <PaymentInstructionSummary instruction={request.paymentInstruction} />}
             </section>
@@ -292,9 +295,14 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const needsVerification =
-    (request.beneficiaryStatus === 'NEW' || request.beneficiaryStatus === 'MISMATCH') &&
-    !request.beneficiary?.verified;
+  const isNewOrChanged = request.beneficiaryStatus === 'NEW' || request.beneficiaryStatus === 'MISMATCH';
+  const needsFirstVerification = isNewOrChanged && !request.beneficiary?.verified;
+  const needsSecondVerification =
+    isNewOrChanged &&
+    !!request.beneficiary?.verified &&
+    needsSecondVerifier(request.amount) &&
+    !request.beneficiary?.secondVerifiedBy;
+  const needsVerification = needsFirstVerification || needsSecondVerification;
 
   async function act(action: 'approve' | 'reject' | 'return') {
     setError(null);
@@ -324,9 +332,12 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
       <h2>Financial Controller review</h2>
       {error && <div className="error-banner">{error}</div>}
       {request.beneficiaryStatus && (
-        <BeneficiaryBanner status={request.beneficiaryStatus} beneficiary={request.beneficiary} />
+        <BeneficiaryBanner status={request.beneficiaryStatus} beneficiary={request.beneficiary} amount={request.amount} />
       )}
-      {needsVerification && <VerifyBeneficiaryAction requestId={request.id} />}
+      {needsFirstVerification && <VerifyBeneficiaryAction requestId={request.id} step="first" />}
+      {needsSecondVerification && (
+        <VerifyBeneficiaryAction requestId={request.id} step="second" excludeName={request.beneficiary?.verifiedBy ?? undefined} />
+      )}
       <div className="field-row">
         <label htmlFor="fc">Controller</label>
         <input id="fc" type="text" value={actor} onChange={(e) => setActor(e.target.value)} />
@@ -358,11 +369,14 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
 function BeneficiaryBanner({
   status,
   beneficiary,
+  amount,
 }: {
   status: BeneficiaryStatus;
   beneficiary: SerializedRequest['beneficiary'];
+  amount?: string | null;
 }) {
   const noticeClass = status === 'MATCHED' ? 'notice-good' : status === 'MISMATCH' ? 'notice-bad' : 'notice-warn';
+  const secondRequired = needsSecondVerifier(amount);
   return (
     <div className={`notice ${noticeClass}`}>
       <strong>Beneficiary:</strong> {BENEFICIARY_STATUS_LABELS[status]}
@@ -371,13 +385,29 @@ function BeneficiaryBanner({
           Verified by {beneficiary.verifiedBy} on {formatDateTime(beneficiary.verifiedAt)}.
         </p>
       )}
+      {beneficiary?.verified && secondRequired && (
+        <p>
+          {beneficiary.secondVerifiedBy
+            ? `Second-verified by ${beneficiary.secondVerifiedBy} on ${formatDateTime(beneficiary.secondVerifiedAt)}.`
+            : `This request is at or above $${VENDOR_TWO_VERIFIER_THRESHOLD_USD.toLocaleString('en-US')} — a second, independent Vendor Administrator must also verify before approval.`}
+        </p>
+      )}
     </div>
   );
 }
 
-function VerifyBeneficiaryAction({ requestId }: { requestId: string }) {
+function VerifyBeneficiaryAction({
+  requestId,
+  step,
+  excludeName,
+}: {
+  requestId: string;
+  step: 'first' | 'second';
+  excludeName?: string;
+}) {
   const router = useRouter();
-  const [actor, setActor] = useState('Vendor Administrator');
+  const candidates = VENDOR_ADMINISTRATORS.filter((a) => a.name !== excludeName);
+  const [actor, setActor] = useState(candidates[0]?.name ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -400,16 +430,35 @@ function VerifyBeneficiaryAction({ requestId }: { requestId: string }) {
     }
   }
 
+  const label = step === 'first' ? 'Vendor Administrator' : 'Second Vendor Administrator (must differ from the first)';
+
   return (
     <div className="field-row">
       {error && <div className="error-banner">{error}</div>}
-      <label htmlFor="vendor-admin">Vendor Administrator</label>
+      <label htmlFor={`vendor-admin-${step}`}>{label}</label>
       <div className="row-2">
-        <input id="vendor-admin" type="text" value={actor} onChange={(e) => setActor(e.target.value)} />
+        <input
+          id={`vendor-admin-${step}`}
+          type="text"
+          list="vendor-administrators"
+          value={actor}
+          onChange={(e) => setActor(e.target.value)}
+        />
         <button type="button" className="secondary" disabled={busy} onClick={verify}>
-          {busy ? 'Verifying…' : 'Verify beneficiary'}
+          {busy ? 'Verifying…' : step === 'first' ? 'Verify beneficiary' : 'Confirm second verification'}
         </button>
       </div>
+      <datalist id="vendor-administrators">
+        {candidates.map((a) => (
+          <option key={a.name} value={a.name}>
+            {a.isDeputy ? 'Deputy' : 'Vendor Administrator'}
+          </option>
+        ))}
+      </datalist>
+      <p className="hint">
+        Only the named Vendor Administrator or their deputy may verify a beneficiary, and they must be independent of
+        this request&apos;s requester and Financial Controller.
+      </p>
     </div>
   );
 }
