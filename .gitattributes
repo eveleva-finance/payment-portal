@@ -1,0 +1,16 @@
+# Binary files must never go through line-ending conversion — on Windows,
+# git's core.autocrlf=true (a common default) silently rewrites LF -> CRLF
+# on checkout for anything it doesn't recognize as binary. For a PDF this
+# shifts every byte offset after the first converted newline, corrupting
+# its XRef table (pdf.js then fails with "bad XRef entry" or returns
+# garbage text) — exactly the bug this was written to prevent.
+*.pdf binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
