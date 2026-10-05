@@ -2,7 +2,7 @@
 //
 // The design doc (§2, §12) calls for a text-layer / OCR / vision-model
 // pipeline with per-field confidence. This demo implements the free,
-// no-AI slice of that: pdf-parse pulls the text layer out of a digital
+// no-AI slice of that: pdfjs-dist pulls the text layer out of a digital
 // PDF, and a set of label-driven heuristics (English + Ukrainian/Russian
 // label synonyms, since §11 item 5 flags invoice language as an open
 // question) pulls out the fields the confirmation screen pre-fills.
@@ -14,8 +14,16 @@
 //
 // Anything not found is left null and shown to the requester as
 // "not recognized" — extraction never invents a value.
+//
+// Previously used `pdf-parse`, which wraps a frozen 2017-era build of
+// pdf.js. That build threw `FormatError: bad XRef entry` on at least one
+// production host (Render) for a PDF that parsed fine everywhere else —
+// an environment-specific failure in code nobody maintains anymore.
+// Switched to `pdfjs-dist` (the actively maintained upstream project)
+// directly, run through Node's own ESM loader rather than a third-party
+// wrapper.
 
-import pdfParse from 'pdf-parse';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 export interface ExtractedFields {
   invoiceNumber: string | null;
@@ -42,9 +50,31 @@ export interface ExtractionResult {
   confidence: Confidence;
 }
 
+// Joins text items into lines the same way the old pdf-parse wrapper did:
+// items sharing a page's text-item Y coordinate are one line, a changed Y
+// starts a new one. The label matching below depends on this line shape.
 export async function extractPdfText(buffer: Buffer): Promise<string> {
-  const parsed = await pdfParse(buffer);
-  return parsed.text || '';
+  const loadingTask = getDocument({
+    data: new Uint8Array(buffer),
+    useWorkerFetch: false,
+    useSystemFonts: true,
+  });
+  const doc = await loadingTask.promise;
+
+  let text = '';
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i);
+    const content = await page.getTextContent();
+    let lastY: number | undefined;
+    for (const item of content.items) {
+      if (!('str' in item)) continue;
+      const y = item.transform[5];
+      text += lastY === undefined || lastY === y ? item.str : `\n${item.str}`;
+      lastY = y;
+    }
+    text += '\n\n';
+  }
+  return text;
 }
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
