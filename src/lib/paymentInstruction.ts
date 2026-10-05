@@ -88,7 +88,9 @@ export async function buildPaymentInstruction(
   requestId: string,
   amount: string,
   currency: string,
-  creditor: CreditorDetails
+  creditor: CreditorDetails,
+  paymentMeans: { rail: string | null; label: string | null },
+  purposeCode: string | null
 ) {
   const { rail, status, errors } = validateCreditor(creditor);
 
@@ -105,6 +107,9 @@ export async function buildPaymentInstruction(
       amount,
       currency,
       rail,
+      paymentMeansRail: paymentMeans.rail,
+      paymentMeansLabel: paymentMeans.label,
+      purposeCode,
       validationStatus: status,
       validationErrors: errors.length ? (errors as unknown as Prisma.InputJsonValue) : undefined,
     },

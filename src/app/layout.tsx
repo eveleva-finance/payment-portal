@@ -39,6 +39,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </svg>
                 Requests
               </Link>
+              <Link href="/bank-export-templates" className="nav-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                  <rect x="4" y="5" width="16" height="14" rx="1.5" stroke="currentColor" strokeWidth="1.6" />
+                  <path d="M4 9.5h16M8 13h3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                </svg>
+                Export Templates
+              </Link>
               <span className="nav-item disabled" aria-disabled="true">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
                   <path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z" stroke="currentColor" strokeWidth="1.6" />

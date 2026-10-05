@@ -30,3 +30,29 @@ export function needsSecondVerifier(amount: string | null | undefined): boolean 
   const n = Number.parseFloat(amount);
   return !Number.isNaN(n) && n >= VENDOR_TWO_VERIFIER_THRESHOLD_USD;
 }
+
+// §6b segregation of duties: "The Vendor Administrator must not also hold
+// payment_ops, and must not be a budget owner or the CFO. Being the FC is
+// acceptable." This demo has no user/role-assignment system at all, so
+// there's no screen where assigning one of these roles could be refused
+// in real time (that's §6b's actual control). The closest honest stand-in
+// is a static invariant over two hardcoded name lists, checked once at
+// module load — it would fail loudly if someone "assigned" a Vendor
+// Administrator who also appears in the restricted-role seed below. A
+// real deployment enforces this as a DB constraint or an application
+// check at role-assignment time, not an import-time assertion.
+export const RESTRICTED_ROLE_HOLDERS = ['Avery Chen', 'Morgan Reyes']; // payment_ops / budget owner / CFO, demo seed
+
+function assertSegregationOfDuties(): void {
+  const conflicts = VENDOR_ADMINISTRATORS.filter((a) =>
+    RESTRICTED_ROLE_HOLDERS.some((r) => r.toLowerCase() === a.name.toLowerCase())
+  );
+  if (conflicts.length) {
+    throw new Error(
+      `Segregation of duties violated: ${conflicts
+        .map((a) => a.name)
+        .join(', ')} cannot be both a Vendor Administrator and hold payment_ops/budget-owner/CFO (§6b)`
+    );
+  }
+}
+assertSegregationOfDuties();

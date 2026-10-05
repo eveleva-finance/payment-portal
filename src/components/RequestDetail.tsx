@@ -15,6 +15,7 @@ import {
   confidenceLabel,
 } from '@/lib/labels';
 import { VENDOR_ADMINISTRATORS, needsSecondVerifier, VENDOR_TWO_VERIFIER_THRESHOLD_USD } from '@/lib/roles';
+import { requiresPurposeCode, PURPOSE_CODES_BY_CURRENCY } from '@/lib/purposeCodes';
 
 export interface SerializedEvent {
   id: string;
@@ -49,6 +50,7 @@ export interface SerializedRequest {
   amount: string | null;
   currency: string | null;
   description: string | null;
+  purposeCode: string | null;
   extractionConfidence: Record<string, number> | null;
   requesterName: string;
   fcName: string;
@@ -65,6 +67,9 @@ export interface SerializedRequest {
   } | null;
   paymentInstruction: {
     rail: string;
+    paymentMeansRail: string | null;
+    paymentMeansLabel: string | null;
+    purposeCode: string | null;
     validationStatus: ValidationStatus;
     validationErrors: string[] | null;
   } | null;
@@ -183,12 +188,15 @@ function ConfirmPanel({ request }: { request: SerializedRequest }) {
     Object.fromEntries(FIELD_META.map((f) => [f.key, request[f.key] ?? ''])) as Record<FieldKey, string>
   );
   const [actor, setActor] = useState(request.requesterName);
+  const [purposeCode, setPurposeCode] = useState(request.purposeCode ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function set(key: FieldKey, value: string) {
     setValues((prev) => ({ ...prev, [key]: value }));
   }
+
+  const purposeCodeOptions = PURPOSE_CODES_BY_CURRENCY[values.currency.toUpperCase()];
 
   async function handleConfirm(e: React.FormEvent) {
     e.preventDefault();
@@ -198,7 +206,7 @@ function ConfirmPanel({ request }: { request: SerializedRequest }) {
       const res = await fetch(`/api/requests/${request.id}/confirm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...values, actor }),
+        body: JSON.stringify({ ...values, actor, purposeCode }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to confirm the request');
@@ -242,6 +250,19 @@ function ConfirmPanel({ request }: { request: SerializedRequest }) {
             </div>
           );
         })}
+        {purposeCodeOptions && (
+          <div className="field-row">
+            <label htmlFor="purposeCode">Purpose-of-payment code (required for {values.currency})</label>
+            <select id="purposeCode" value={purposeCode} onChange={(e) => setPurposeCode(e.target.value)}>
+              <option value="">— select —</option>
+              {purposeCodeOptions.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} — {c.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="actions">
           <button type="submit" className="primary" disabled={busy}>
             {busy ? 'Confirming…' : 'Confirm and send for review'}
@@ -282,6 +303,12 @@ function ReadOnlyFields({ request }: { request: SerializedRequest }) {
               </tr>
             );
           })}
+          {requiresPurposeCode(request.currency) && (
+            <tr>
+              <th>Purpose-of-payment code</th>
+              <td className="mono">{request.purposeCode ?? '—'}</td>
+            </tr>
+          )}
         </tbody>
       </table>
     </section>
@@ -480,6 +507,17 @@ function PaymentInstructionSummary({
       {VALIDATION_STATUS_LABELS[instruction.validationStatus]}
       {instruction.validationErrors && instruction.validationErrors.length > 0 && (
         <p>{instruction.validationErrors.join('; ')}</p>
+      )}
+      {instruction.paymentMeansLabel && (
+        <p>
+          Payment means: {instruction.paymentMeansLabel}
+          {instruction.purposeCode && (
+            <>
+              {' '}
+              · Purpose code: <span className="mono">{instruction.purposeCode}</span>
+            </>
+          )}
+        </p>
       )}
     </div>
   );

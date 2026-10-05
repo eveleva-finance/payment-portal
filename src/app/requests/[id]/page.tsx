@@ -49,6 +49,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     amount: request.amount ? request.amount.toString() : null,
     currency: request.currency,
     description: request.description,
+    purposeCode: request.purposeCode,
     extractionConfidence: (request.extractionConfidence as Record<string, number> | null) ?? null,
     requesterName: request.requesterName,
     fcName: request.fcName,
@@ -70,6 +71,9 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     paymentInstruction: request.paymentInstruction
       ? {
           rail: request.paymentInstruction.rail,
+          paymentMeansRail: request.paymentInstruction.paymentMeansRail,
+          paymentMeansLabel: request.paymentInstruction.paymentMeansLabel,
+          purposeCode: request.paymentInstruction.purposeCode,
           validationStatus: request.paymentInstruction.validationStatus,
           validationErrors: (request.paymentInstruction.validationErrors as string[] | null) ?? null,
         }
