@@ -10,7 +10,7 @@ import { evaluateCfoTrigger } from '@/lib/cfoTrigger';
 import { resolvePaymentMeans } from '@/lib/paymentMeans';
 import type { RequestStatus } from '@prisma/client';
 
-type Action = 'approve' | 'reject' | 'return';
+type Action = 'approve' | 'reject' | 'return' | 'recode';
 
 const SIMPLE_TARGET: Partial<Record<Action, RequestStatus>> = {
   reject: 'REJECTED',
@@ -21,19 +21,20 @@ const EVENT_TYPE: Record<Action, string> = {
   approve: 'approved',
   reject: 'rejected',
   return: 'returned',
+  recode: 'recoded',
 };
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const body = await req.json().catch(() => null);
   const action = body?.action as Action | undefined;
-  if (!action || !(action === 'approve' || SIMPLE_TARGET[action])) {
+  if (!action || !(action === 'approve' || action === 'recode' || SIMPLE_TARGET[action])) {
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
   }
 
   const comment = typeof body?.comment === 'string' ? body.comment.trim() : '';
-  if ((action === 'reject' || action === 'return') && !comment) {
-    return NextResponse.json({ error: 'A reason is required to reject or return the request' }, { status: 400 });
+  if ((action === 'reject' || action === 'return' || action === 'recode') && !comment) {
+    return NextResponse.json({ error: 'A reason is required to reject, return or re-code the request' }, { status: 400 });
   }
 
   const current = await prisma.paymentRequest.findUnique({
@@ -89,6 +90,32 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
   }
 
+  // §5: "an FC who re-codes sends it to the correct owner... with one
+  // exception: a mandate draw's coding comes from the mandate, so
+  // re-coding one is barred at the desk. If a draw is genuinely mis-coded,
+  // the mandate is wrong and the fix is to supersede it."
+  let newCostCentre: { id: string; name: string; ownerName: string } | null = null;
+  if (action === 'recode') {
+    if (current.mandateState === 'MATCHED') {
+      return NextResponse.json(
+        { error: "This request is a matched mandate draw — its coding comes from the mandate, not the FC. Supersede the mandate instead of re-coding this request." },
+        { status: 409 }
+      );
+    }
+    const nextCostCentreId = typeof body?.costCentreId === 'string' ? body.costCentreId.trim() : '';
+    if (!nextCostCentreId) {
+      return NextResponse.json({ error: 'Select the cost centre to re-code this request to' }, { status: 400 });
+    }
+    if (nextCostCentreId === current.costCentreId) {
+      return NextResponse.json({ error: 'Select a different cost centre than the one already on this request' }, { status: 400 });
+    }
+    const found = await prisma.costCentre.findUnique({ where: { id: nextCostCentreId } });
+    if (!found || !found.active) {
+      return NextResponse.json({ error: 'Select a valid, active cost centre' }, { status: 400 });
+    }
+    newCostCentre = found;
+  }
+
   const actor = typeof body?.actor === 'string' && body.actor.trim() ? body.actor.trim() : current.fcName;
 
   try {
@@ -96,6 +123,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     let eventType = EVENT_TYPE[action];
     let transitionComment: string | undefined = comment || undefined;
     let data: Record<string, unknown> | undefined = action === 'reject' ? { rejectReason: comment } : undefined;
+    let changedFields: Record<string, { from: unknown; to: unknown }> | undefined;
     let cfoTrigger: Awaited<ReturnType<typeof evaluateCfoTrigger>> | null = null;
 
     if (action === 'approve') {
@@ -120,6 +148,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         target = 'APPROVED';
         transitionComment = comment || 'Financial Controller approved the request';
       }
+    } else if (action === 'recode') {
+      const label = (cc: { name: string; ownerName: string } | null) => (cc ? `${cc.name} (${cc.ownerName})` : null);
+      target = 'OWNER_APPROVAL';
+      data = { costCentreId: newCostCentre!.id };
+      changedFields = { costCentre: { from: label(current.costCentre), to: label(newCostCentre) } };
+      transitionComment = `Re-coded to ${label(newCostCentre)} — ${comment}`;
     } else {
       target = SIMPLE_TARGET[action]!;
     }
@@ -131,6 +165,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       eventType,
       comment: transitionComment,
       data,
+      changedFields,
     });
 
     if (target === 'APPROVED') {

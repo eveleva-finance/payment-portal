@@ -426,6 +426,45 @@
 
 ---
 
+## Блок J. Re-coding из FC Review (Фаза 3, §5)
+
+### TC35 — Re-code отправляет заявку новому владельцу бюджета
+
+**Шаги:**
+1. Загрузи любой счёт, подтверди **без** cost centre (или с одной из двух), чтобы заявка дошла до **FC Review**.
+2. Прокрути вниз до блока **"Re-code (§5)"** на экране FC Review.
+3. Нажми **Re-code**, не выбирая cost centre и не вписывая комментарий.
+4. Выбери cost centre `IT (Avery Chen)` (или любую, отличную от текущей), но без комментария, нажми **Re-code**.
+5. Впиши комментарий, например `This is IT department spend`, нажми **Re-code** ещё раз.
+
+**Ожидаемый результат:** шаг 3 — ошибка `Enter a reason in the comment field` (или про выбор cost centre, если пусто и то, и другое). Шаг 4 — ошибка `Enter a reason in the comment field`. Шаг 5 — статус становится **Owner Approval**, панель "Budget owner approval" показывает владельца новой cost centre (`Avery Chen`), а не старой. В журнале — запись "Re-coded to a different cost centre by the FC" с резолвленным diff (`"—" → "IT (Avery Chen)"` или `"<старая>" → "IT (Avery Chen)"`), а не raw ID.
+
+---
+
+### TC36 — После re-code новый владелец одобряет, старый — не может
+
+**Предусловие:** заявка из TC35, в статусе **Owner Approval**, cost centre = IT.
+
+**Шаги:**
+1. На панели "Budget owner approval" впиши `Morgan Reyes` (владелец Legal, не IT), нажми **Approve**.
+2. Исправь на `Avery Chen`, нажми **Approve** ещё раз.
+
+**Ожидаемый результат:** шаг 1 — ошибка `Only Avery Chen, the budget owner for IT, may act on this request`. Шаг 2 — статус становится **FC Review** — заявка вернулась к FC, уже под новой кодировкой.
+
+---
+
+### TC37 — Re-code запрещён для matched mandate draw
+
+**Предусловие:** активный мандат на вендора с суммой и валютой, совпадающими с новым счётом (см. Блок H), и датой счёта внутри `valid_from`/`valid_to` мандата.
+
+**Шаги:**
+1. Загрузи счёт того же вендора, с той же суммой, с датой внутри периода мандата — подтверди. Статус должен стать **FC Review**, а блок "Mandate" на странице заявки — показывать **matched**.
+2. На FC Review попробуй выбрать любую cost centre в блоке "Re-code" и нажать **Re-code**.
+
+**Ожидаемый результат:** шаг 1 — `mandateState: MATCHED`. Шаг 2 — вместо формы re-code показывается только текст `This is a matched mandate draw — its coding comes from the mandate, not the FC. Supersede the mandate instead of re-coding this request.` (поля выбора cost centre и кнопка не отображаются вовсе).
+
+---
+
 ## Итого
 
-34 кейса покрывают: загрузку/распознавание PDF (3 языка/формата), подтверждение/правки, весь статус-цикл (Approve/Reject/Return), журнал аудита, реестр бенефициаров (NEW/MATCHED/MISMATCH), роль Vendor Administrator с контролем доступа и разделением обязанностей, порог второго верификатора, матрицу способов оплаты, обязательные коды назначения платежа, справочник банковских шаблонов, реестр cost centres (с разделением обязанностей в обратную сторону), этап Owner Approval (привязка заявки, контроль доступа, approve/reject/return, регрессия без cost centre), экран Thresholds/routing_config (контроль доступа CEO/CFO, обязательная причина, версионированная история изменений, реальное потребление порога вторым верификатором), этап CFO Decision (режимы Release/Approval, контроль доступа только у CFO, reject/return, регрессия без сработавшего триггера), mandates (создание с валидацией и контролем доступа, matched-заявка пропускает Owner Approval и наследует cost centre, claim и лимит draws per period, deviation по сумме, suspend/контроль доступа CFO) и no-invoice route (закрытый список причин, ручной ввод, порог суммы с возвратом реквестеру, обязательный зарезервированный CFO approval, отсутствие файла).
+37 кейсов покрывают: загрузку/распознавание PDF (3 языка/формата), подтверждение/правки, весь статус-цикл (Approve/Reject/Return), журнал аудита, реестр бенефициаров (NEW/MATCHED/MISMATCH), роль Vendor Administrator с контролем доступа и разделением обязанностей, порог второго верификатора, матрицу способов оплаты, обязательные коды назначения платежа, справочник банковских шаблонов, реестр cost centres (с разделением обязанностей в обратную сторону), этап Owner Approval (привязка заявки, контроль доступа, approve/reject/return, регрессия без cost centre), экран Thresholds/routing_config (контроль доступа CEO/CFO, обязательная причина, версионированная история изменений, реальное потребление порога вторым верификатором), этап CFO Decision (режимы Release/Approval, контроль доступа только у CFO, reject/return, регрессия без сработавшего триггера), mandates (создание с валидацией и контролем доступа, matched-заявка пропускает Owner Approval и наследует cost centre, claim и лимит draws per period, deviation по сумме, suspend/контроль доступа CFO), no-invoice route (закрытый список причин, ручной ввод, порог суммы с возвратом реквестеру, обязательный зарезервированный CFO approval, отсутствие файла) и re-coding из FC Review (перенаправление новому владельцу, резолвленный diff в журнале, запрет для matched mandate draw).

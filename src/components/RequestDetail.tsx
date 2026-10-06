@@ -193,7 +193,7 @@ export default function RequestDetail({
           {request.status === 'OWNER_APPROVAL' && <OwnerReviewPanel request={request} />}
 
           {request.status === 'FC_REVIEW' && (
-            <ReviewPanel request={request} vendorTwoVerifierThresholdUsd={vendorTwoVerifierThresholdUsd} />
+            <ReviewPanel request={request} vendorTwoVerifierThresholdUsd={vendorTwoVerifierThresholdUsd} costCentres={costCentres} />
           )}
 
           {request.status === 'CFO_DECISION' && <CfoDecisionPanel request={request} />}
@@ -410,13 +410,16 @@ function ReadOnlyFields({ request }: { request: SerializedRequest }) {
 function ReviewPanel({
   request,
   vendorTwoVerifierThresholdUsd,
+  costCentres,
 }: {
   request: SerializedRequest;
   vendorTwoVerifierThresholdUsd: number;
+  costCentres: SerializedCostCentre[];
 }) {
   const router = useRouter();
   const [actor, setActor] = useState(request.fcName);
   const [comment, setComment] = useState('');
+  const [recodeCostCentreId, setRecodeCostCentreId] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -429,10 +432,19 @@ function ReviewPanel({
     !request.beneficiary?.secondVerifiedBy;
   const needsVerification = needsFirstVerification || needsSecondVerification;
 
-  async function act(action: 'approve' | 'reject' | 'return') {
+  // §5: "a mandate draw's coding comes from the mandate, so re-coding one
+  // is barred at the desk" — the matched-mandate case only; a deviated one
+  // still takes the ordinary chain and can be re-coded like any other.
+  const recodeBarred = request.mandateState === 'MATCHED';
+
+  async function act(action: 'approve' | 'reject' | 'return' | 'recode') {
     setError(null);
-    if ((action === 'reject' || action === 'return') && !comment.trim()) {
+    if ((action === 'reject' || action === 'return' || action === 'recode') && !comment.trim()) {
       setError('Enter a reason in the comment field');
+      return;
+    }
+    if (action === 'recode' && !recodeCostCentreId) {
+      setError('Select the cost centre to re-code this request to');
       return;
     }
     setBusy(action);
@@ -440,7 +452,7 @@ function ReviewPanel({
       const res = await fetch(`/api/requests/${request.id}/review`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, actor, comment }),
+        body: JSON.stringify({ action, actor, comment, costCentreId: recodeCostCentreId || undefined }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Action failed');
@@ -473,7 +485,7 @@ function ReviewPanel({
         <input id="fc" type="text" value={actor} onChange={(e) => setActor(e.target.value)} />
       </div>
       <div className="field-row">
-        <label htmlFor="comment">Comment (required for reject or return)</label>
+        <label htmlFor="comment">Comment (required for reject, return or re-code)</label>
         <textarea id="comment" value={comment} onChange={(e) => setComment(e.target.value)} />
       </div>
       <div className="actions">
@@ -492,6 +504,36 @@ function ReviewPanel({
           {busy === 'reject' ? 'Rejecting…' : 'Reject'}
         </button>
       </div>
+
+      <h2 style={{ marginTop: 20 }}>Re-code (§5)</h2>
+      {recodeBarred ? (
+        <p className="hint">
+          This is a matched mandate draw — its coding comes from the mandate, not the FC. Supersede the mandate
+          instead of re-coding this request.
+        </p>
+      ) : (
+        <>
+          <p className="hint">Sends it back to the budget owner of a different cost centre, with a reason.</p>
+          <div className="field-row">
+            <label htmlFor="recode-cc">Re-code to cost centre</label>
+            <select id="recode-cc" value={recodeCostCentreId} onChange={(e) => setRecodeCostCentreId(e.target.value)}>
+              <option value="">— select —</option>
+              {costCentres
+                .filter((cc) => cc.id !== request.costCentreId)
+                .map((cc) => (
+                  <option key={cc.id} value={cc.id}>
+                    {cc.name} ({cc.ownerName})
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div className="actions">
+            <button className="secondary" disabled={busy !== null} onClick={() => act('recode')}>
+              {busy === 'recode' ? 'Re-coding…' : 'Re-code'}
+            </button>
+          </div>
+        </>
+      )}
     </section>
   );
 }

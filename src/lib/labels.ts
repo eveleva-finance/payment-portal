@@ -27,6 +27,7 @@ export const EVENT_LABELS: Record<string, string> = {
   no_invoice_selected: 'No-invoice route selected (§9a)',
   extraction_completed: 'Fields extracted',
   field_changed: 'Fields edited by requester',
+  recoded: 'Re-coded to a different cost centre by the FC',
   confirmed: 'Requester confirmed the request',
   owner_approved: 'Budget owner approved the request',
   owner_rejected: 'Budget owner rejected the request',
