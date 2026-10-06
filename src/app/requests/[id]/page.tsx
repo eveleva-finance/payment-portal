@@ -1,20 +1,34 @@
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/db';
-import RequestDetail, { type SerializedRequest, type SerializedEvent } from '@/components/RequestDetail';
+import RequestDetail, {
+  type SerializedRequest,
+  type SerializedEvent,
+  type SerializedCostCentre,
+} from '@/components/RequestDetail';
 
 export const dynamic = 'force-dynamic';
 
 export default async function RequestPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const request = await prisma.paymentRequest.findUnique({
-    where: { id },
-    include: {
-      events: { orderBy: { seq: 'asc' } },
-      beneficiary: true,
-      paymentInstruction: true,
-    },
-  });
+  const [request, activeCostCentres] = await Promise.all([
+    prisma.paymentRequest.findUnique({
+      where: { id },
+      include: {
+        events: { orderBy: { seq: 'asc' } },
+        beneficiary: true,
+        paymentInstruction: true,
+        costCentre: true,
+      },
+    }),
+    prisma.costCentre.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
+  ]);
   if (!request) notFound();
+
+  const costCentres: SerializedCostCentre[] = activeCostCentres.map((cc) => ({
+    id: cc.id,
+    name: cc.name,
+    ownerName: cc.ownerName,
+  }));
 
   const events: SerializedEvent[] = request.events.map((e) => ({
     id: e.id.toString(),
@@ -50,6 +64,10 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     currency: request.currency,
     description: request.description,
     purposeCode: request.purposeCode,
+    costCentreId: request.costCentreId,
+    costCentre: request.costCentre
+      ? { id: request.costCentre.id, name: request.costCentre.name, ownerName: request.costCentre.ownerName }
+      : null,
     extractionConfidence: (request.extractionConfidence as Record<string, number> | null) ?? null,
     requesterName: request.requesterName,
     fcName: request.fcName,
@@ -83,5 +101,5 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     events,
   };
 
-  return <RequestDetail request={serialized} />;
+  return <RequestDetail request={serialized} costCentres={costCentres} />;
 }

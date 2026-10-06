@@ -13,6 +13,11 @@ datasource db {
 enum RequestStatus {
   EXTRACTING            // PDF uploaded, text/fields being parsed
   AWAITING_CONFIRMATION // fields extracted, waiting for requester to review & confirm
+  // Phase 3 (§5 stage 1): confirmed with a mapped cost centre, waiting on
+  // that cost centre's budget owner. Skipped straight to FC_REVIEW when
+  // no cost centre was picked (mirrors §5's "owner_unmapped" — a request
+  // assigned to nobody never sits in a stage no one can act on).
+  OWNER_APPROVAL
   FC_REVIEW             // confirmed, waiting for Financial Controller check
   APPROVED               // approved — terminal (happy path)
   REJECTED                // rejected — terminal
@@ -80,6 +85,13 @@ model PaymentRequest {
   beneficiaryId     String?
   beneficiary       Beneficiary? @relation(fields: [beneficiaryId], references: [id])
   beneficiaryStatus BeneficiaryStatus?
+
+  // Phase 3 (demo slice): which department's budget this request draws
+  // on, set by the requester at confirmation (see src/app/cost-centres).
+  // Not yet required, and not yet gated on the owner's approval — see
+  // README.md's "Cost centres" section for what's still missing.
+  costCentreId String?
+  costCentre   CostCentre? @relation(fields: [costCentreId], references: [id])
 
   paymentInstruction PaymentInstruction?
 
@@ -224,4 +236,23 @@ model RequestEvent {
 
   @@index([requestId, seq])
   @@map("request_events")
+}
+
+// Phase 3 (demo slice): §5's budget-owner -> cost-centre mapping — "which
+// named person owns which cost centre... every request now needs one, so
+// an unmapped cost centre sends its spend to the CFO" (§12 item 13, the
+// design doc's own "largest dependency"). This is just the mapping itself,
+// managed through the portal (add a department, name its owner); wiring a
+// request to a cost centre and adding the owner-approval stage ahead of
+// FC Review is a later step, not part of this slice.
+model CostCentre {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  ownerName String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  requests PaymentRequest[]
+
+  @@map("cost_centres")
 }

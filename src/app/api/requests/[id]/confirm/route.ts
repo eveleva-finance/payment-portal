@@ -19,6 +19,7 @@ const EDITABLE_TEXT_FIELDS = [
   'currency',
   'description',
   'purposeCode',
+  'costCentreId',
 ] as const;
 
 const EDITABLE_DATE_FIELDS = ['invoiceDate', 'dueDate'] as const;
@@ -71,12 +72,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const changedFields: Record<string, { from: unknown; to: unknown }> = {};
 
   for (const key of EDITABLE_TEXT_FIELDS) {
-    if (key === 'currency') continue;
+    // currency and costCentreId get their own diff entries below —
+    // currency because it also needs amount's special handling, and
+    // costCentreId because a raw UUID in the journal is meaningless (see
+    // the resolved "costCentre" entry further down).
+    if (key === 'currency' || key === 'costCentreId') continue;
     const next = asNullableString(body[key]);
     data[key] = next;
     const prev = (current as unknown as Record<string, unknown>)[key];
     if ((prev ?? null) !== next) changedFields[key] = { from: prev ?? null, to: next };
   }
+  data.costCentreId = asNullableString(body.costCentreId);
   {
     const prevCurrency = current.currency;
     if ((prevCurrency ?? null) !== currency) changedFields.currency = { from: prevCurrency ?? null, to: currency };
@@ -95,6 +101,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (prevIso !== raw) changedFields[key] = { from: prevIso, to: raw };
   }
 
+  // Phase 3: optional for now (see README's "Cost centres" section) — if
+  // one is picked, it must be a real, active cost centre.
+  const nextCostCentreId = data.costCentreId as string | null;
+  if (nextCostCentreId !== current.costCentreId) {
+    const label = (cc: { name: string; ownerName: string } | null) => (cc ? `${cc.name} (${cc.ownerName})` : null);
+    const [prevCostCentre, nextCostCentre] = await Promise.all([
+      current.costCentreId ? prisma.costCentre.findUnique({ where: { id: current.costCentreId } }) : null,
+      nextCostCentreId ? prisma.costCentre.findUnique({ where: { id: nextCostCentreId } }) : null,
+    ]);
+    if (nextCostCentreId && (!nextCostCentre || !nextCostCentre.active)) {
+      return NextResponse.json({ error: 'Select a valid, active cost centre' }, { status: 400 });
+    }
+    changedFields.costCentre = { from: label(prevCostCentre), to: label(nextCostCentre) };
+  }
+
   const actor = asNullableString(body.actor) || current.requesterName;
 
   // Phase 2: match the confirmed vendor + bank fields against the
@@ -111,13 +132,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   data.beneficiaryId = beneficiary.id;
   data.beneficiaryStatus = beneficiaryStatus;
 
+  // §5: a request with a mapped cost centre goes to that department's
+  // budget owner first; one with none skips straight to FC Review
+  // (mirrors "owner_unmapped" — a request assigned to nobody never sits
+  // in a stage no one can act on).
+  const target = nextCostCentreId ? 'OWNER_APPROVAL' : 'FC_REVIEW';
+
   try {
     const updated = await transition({
       requestId: id,
-      to: 'FC_REVIEW',
+      to: target,
       actor,
       eventType: 'confirmed',
-      comment: 'Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request',
+      comment:
+        target === 'OWNER_APPROVAL'
+          ? 'Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request — a budget owner is mapped, so it goes to them first.'
+          : 'Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request',
       data,
       changedFields: Object.keys(changedFields).length ? changedFields : undefined,
     });

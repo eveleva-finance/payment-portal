@@ -1,6 +1,6 @@
-# Payment Request Portal — Phase 1 & 2 demo
+# Payment Request Portal — Phase 1 & 2 demo (Phase 3 started)
 
-A working demo of Phases 1 and 2 of the payment request portal from [`payment-request-portal-design.md`](./payment-request-portal-design.md):
+A working demo of Phases 1 and 2 of the payment request portal from [`payment-request-portal-design.md`](./payment-request-portal-design.md), with a first slice of Phase 3 underway:
 
 **upload a PDF invoice → the system reads it and fills in the fields (amount, currency, vendor, bank details) → the requester reviews and confirms → the vendor's bank details are checked against a registry → the requester and the request move through statuses up to Approved, with a payment instruction built and validated on approval → every action is written to a journal (audit log).**
 
@@ -17,7 +17,8 @@ This is a demo, not a full implementation of the design doc. It's deliberately s
   - **Structured purpose-of-payment codes (§11 item 6)**: required and validated at confirmation for UAH and PLN (`src/lib/purposeCodes.ts`), snapshotted onto the payment instruction.
   - **Bank export templates (§3 `bank_export_templates`)**: three reference rows (PrivatBank/UA, Chase/US, mBank/PL) seeded via `npm run seed:bank-templates` and browsable read-only at `/bank-export-templates` — config only, not wired to an actual export (that's Phase 4).
   - An immutable payment-instruction snapshot built on approval, with real checksum validation (IBAN's ISO 7064 MOD 97-10, the US ABA routing-number check digit, and a SWIFT/BIC format check).
-- **Not included** (these are later phases per the design doc, see section 12): the three-stage budget owner → controller → CFO chain, thresholds and `routing_config`, recurring-payment mandates, evidence upload for a new beneficiary, actually assembling and exporting a batch file to a bank, the Slack bot, Cloudflare Access authentication, the Google Sheet mirror.
+- **Phase 3 — started**: the budget-owner ↔ cost-centre mapping (§5), managed through the portal at `/cost-centres` rather than hardcoded — add a department and name its one budget owner. Seeded with two to start (`IT` / Avery Chen, `Legal` / Morgan Reyes); more are added through the UI as the real department list grows. A request can be linked to a cost centre at confirmation (optional, selected from a dropdown); if one is picked, the request now goes through a real **Owner Approval** stage — `Awaiting Confirmation → Owner Approval → FC Review → ...` — before reaching the FC, and only the named owner on that cost centre may approve/reject/return it. A request with no cost centre still skips straight to FC Review, same as before (mirrors §5's "owner_unmapped").
+- **Not included** (later phases per the design doc, see section 12): the CFO stage of the chain (release vs. approval, thresholds, `routing_config`), recurring-payment mandates, re-coding a request to a different cost centre, evidence upload for a new beneficiary, actually assembling and exporting a batch file to a bank, the Slack bot, Cloudflare Access authentication, the Google Sheet mirror.
 - For the demo, the "requester" and "Financial Controller" roles are just screens in one interface with no login; who uses them and how is set manually (a name field in each form). The Vendor Administrator and their deputy are the exception: they're a hardcoded, named pair (`Jordan Blake` / `Casey Lin` — see `src/lib/roles.ts`), and the verify-beneficiary API rejects any other name, mirroring the design doc's "one named person creates a payable bank account" control (§6b) — still without the deputy-activation workflow, evidence upload, or callback that the full design adds around it.
 
 ## Stack
@@ -43,10 +44,14 @@ payment-portal/
   src/lib/paymentMeans.ts       # Phase 2: currency -> rail matrix + the active/inactive gate
   src/lib/purposeCodes.ts       # Phase 2: structured purpose-of-payment codes for UAH/PLN
   src/app/bank-export-templates/page.tsx  # Phase 2: read-only bank_export_templates browser
+  src/lib/costCentres.ts        # Phase 3: budget-owner <-> cost-centre mapping
+  src/app/cost-centres/page.tsx # Phase 3: cost-centre register + add-a-department form
+  src/app/api/requests/[id]/owner-review/route.ts  # Phase 3: Owner Approval stage actions
   src/app/                      # Next.js pages and API routes
   src/components/               # client components (upload form, request screen)
   scripts/generate-test-invoices.ts       # test PDF invoice generator
   scripts/seed-bank-export-templates.ts   # seeds the bank_export_templates reference rows
+  scripts/seed-cost-centres.ts            # seeds the first two cost centres (IT, Legal)
   test-invoices/                # 6 ready-made test invoices
   assets/fonts/NotoSans.ttf     # font with Cyrillic support for the invoice generator (SIL OFL, free license)
 ```
@@ -71,17 +76,18 @@ You'll need: **Node.js 22.13+** (pinned in `.node-version`; `pdfjs-dist` require
 
    The `S3_*` variables can be left empty — uploaded PDFs will then be saved straight to disk under `.data/uploads` (fine for trying it out locally, but **not suitable for Render** — its disk is ephemeral, see the deploy section).
 
-3. Apply migrations (creates the `payment_requests`, `request_events`, `beneficiaries`, `payment_instructions` and `bank_export_templates` tables, plus the append-only journal trigger):
+3. Apply migrations (creates the `payment_requests`, `request_events`, `beneficiaries`, `payment_instructions`, `bank_export_templates` and `cost_centres` tables, plus the append-only journal trigger):
 
    ```bash
    npx prisma migrate deploy
    ```
 
-4. Generate the 6 test invoices (or just use the ready-made files already in `test-invoices/`), and seed the reference bank export templates:
+4. Generate the 6 test invoices (or just use the ready-made files already in `test-invoices/`), and seed the reference bank export templates and the first two cost centres:
 
    ```bash
    npm run seed:invoices
    npm run seed:bank-templates
+   npm run seed:cost-centres
    ```
 
 5. Start the app:
@@ -96,7 +102,7 @@ You'll need: **Node.js 22.13+** (pinned in `.node-version`; `pdfjs-dist` require
 
 1. On the home page, upload one of the `test-invoices/*.pdf` files (or your own PDF invoice with a text layer — not a scan).
 2. The system creates a request, reads the PDF, and opens its card in status "Awaiting Confirmation" — the fields are already filled in, each one labeled with how confidently it was recognized.
-3. Review/fix the fields and click "Confirm and send for review" — the status becomes "FC Review". At this point the confirmed vendor and bank details are matched against the beneficiary registry. If the currency is UAH or PLN, a "Purpose-of-payment code" dropdown appears and a selection is required before confirming (§11 item 6).
+3. Review/fix the fields and click "Confirm and send for review" — the status becomes "FC Review" (or "Owner Approval" first, if a cost centre was picked — see below). At this point the confirmed vendor and bank details are matched against the beneficiary registry. If the currency is UAH or PLN, a "Purpose-of-payment code" dropdown appears and a selection is required before confirming (§11 item 6).
 4. On the same screen (the controller's role) you'll see a banner naming the beneficiary status:
    - **New vendor — not yet verified**, or **bank details changed since last payment**: the "Approve" button is disabled until a Vendor Administrator verifies the beneficiary — a name field (try `Jordan Blake` or `Casey Lin`, the two names the demo recognizes) + "Verify beneficiary" button, right there on the same screen. Any other name is rejected, as is a name matching this request's requester or Financial Controller.
    - **At or above $10,000**: after that first verification, a second field appears asking for a *different* Vendor Administrator — "Approve" stays disabled until a second, independent name confirms the same record.
@@ -133,7 +139,18 @@ Three more §3/§11 config pieces, demonstrated without a full admin UI:
 - **Purpose codes (`src/lib/purposeCodes.ts`)** — a structured purpose-of-payment code list, required only for UAH and PLN. The confirm screen shows a dropdown exactly when the currency needs one; the API rejects confirmation without a valid code.
 - **Bank export templates (the `BankExportTemplate` model in `prisma/schema.prisma` + `scripts/seed-bank-export-templates.ts`)** — three reference rows (PrivatBank/UA, Chase/US, mBank/PL), each with an ordered column spec, delimiter, date format and decimal separator. Browse them read-only at `/bank-export-templates` (linked from the sidebar as "Export Templates"). Seeded by `npm run seed:bank-templates` (also run automatically by `npm run start`). These rows are config only — nothing in this demo assembles or exports an actual batch file; that's Phase 4.
 
-All three are name-based, hardcoded seeds rather than editable config screens — the full design's CEO/CFO-editable `routing_config` and payer-entity/cost-centre model are out of scope for this demo.
+All three are name-based, hardcoded seeds rather than editable config screens — the full design's CEO/CFO-editable `routing_config` and a real payer-entity model are out of scope for this demo. The cost-centre register below is the one exception: it's editable through the portal, not hardcoded.
+
+## Cost centres (Phase 3, started)
+
+The first piece of §5's approval chain: **which named person owns which cost centre** (§12 item 13 — the design doc's own "largest dependency" for the rest of Phase 3, since nothing downstream knows who to route a request to without it).
+
+- Browse and add departments at `/cost-centres` (linked from the sidebar as "Cost Centres") — a name and a budget owner, nothing more.
+- Seeded with two to start: `IT` (Avery Chen) and `Legal` (Morgan Reyes) — see `scripts/seed-cost-centres.ts`. More are added through the form, not by editing code; the seed is a starting point, not a ceiling.
+- The same §6b segregation-of-duties rule from the beneficiary registry applies here too, the other way round: a Vendor Administrator (`Jordan Blake` / `Casey Lin`) can't also be named as a budget owner — adding one as an owner is rejected.
+- **Linking a request**: the confirm screen has an optional "Cost centre" dropdown (only active cost centres are offered); once set, it's shown on the request going forward and recorded in the journal as a readable name, not a raw ID.
+- **Owner Approval stage**: picking a cost centre at confirmation sends the request to a new `Owner Approval` status instead of straight to `FC Review`. Only the named owner on that cost centre may act — approve (→ `FC Review`), reject (→ `Rejected`, reason required), or return for correction (→ `Awaiting Confirmation`, reason required). Try typing a different name into the "Budget owner" field on an `Owner Approval` request to see it rejected with `Only <owner>, the budget owner for <department>, may act on this request`.
+- **What this isn't yet**: no delegate/deputy concept (only the exact named owner can act — compare to the Vendor Administrator's single hardcoded deputy), no re-coding a request to a different cost centre from FC Review, and still no CFO stage or thresholds. Those are later slices of Phase 3.
 
 ## Setting up Supabase (Postgres + Storage as plain Postgres/S3)
 
@@ -190,4 +207,5 @@ npx prisma migrate deploy    # apply migrations non-interactively (used on Rende
 npx prisma studio            # browse/edit the DB data in a browser
 npm run seed:invoices        # (re)generate the 6 test PDF invoices
 npm run seed:bank-templates  # (re)seed the bank_export_templates reference rows
+npm run seed:cost-centres    # (re)seed the first two cost centres (IT, Legal)
 ```

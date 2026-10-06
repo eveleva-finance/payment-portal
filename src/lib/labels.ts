@@ -3,6 +3,7 @@ import type { RequestStatus, BeneficiaryStatus, ValidationStatus } from '@prisma
 export const STATUS_LABELS: Record<RequestStatus, string> = {
   EXTRACTING: 'Extracting',
   AWAITING_CONFIRMATION: 'Awaiting Confirmation',
+  OWNER_APPROVAL: 'Owner Approval',
   FC_REVIEW: 'FC Review',
   APPROVED: 'Approved',
   REJECTED: 'Rejected',
@@ -25,6 +26,9 @@ export const EVENT_LABELS: Record<string, string> = {
   extraction_completed: 'Fields extracted',
   field_changed: 'Fields edited by requester',
   confirmed: 'Requester confirmed the request',
+  owner_approved: 'Budget owner approved the request',
+  owner_rejected: 'Budget owner rejected the request',
+  owner_returned: 'Returned to requester by the budget owner',
   approved: 'Request approved',
   rejected: 'Request rejected',
   returned: 'Returned to requester for correction',
