@@ -42,17 +42,25 @@ export function needsSecondVerifier(amount: string | null | undefined, threshold
 // Administrator who also appears in the restricted-role seed below. A
 // real deployment enforces this as a DB constraint or an application
 // check at role-assignment time, not an import-time assertion.
-export const RESTRICTED_ROLE_HOLDERS = ['Avery Chen', 'Morgan Reyes']; // payment_ops / budget owner / CFO, demo seed
+export const RESTRICTED_ROLE_HOLDERS = ['Avery Chen', 'Morgan Reyes', 'Sam Osei']; // payment_ops / budget owner / CFO, demo seed
 
-// §3's routing_config: "editable by the CEO and the CFO and by nobody
-// else." Same hardcoded-named-person stand-in as VENDOR_ADMINISTRATORS and
-// the cost-centre budget owners above — this demo has no real role/auth
-// system to check a CEO/CFO assignment against instead.
-export const ROUTING_CONFIG_EDITORS = ['Dana Whitfield', 'Sam Osei']; // CEO, CFO
+// §3's routing_config ("editable by the CEO and the CFO and by nobody
+// else") and §5 stage 3 (the CFO Decision stage itself). Same
+// hardcoded-named-person stand-in as VENDOR_ADMINISTRATORS and the
+// cost-centre budget owners above — this demo has no real role/auth system
+// to check a CEO/CFO assignment against instead, and no Deputy CFO (§7's
+// `deputy_activations`) — only the named CFO can act on CFO Decision.
+export const CEO_NAME = 'Dana Whitfield';
+export const CFO_NAME = 'Sam Osei';
+export const ROUTING_CONFIG_EDITORS = [CEO_NAME, CFO_NAME];
 
 export function isRoutingConfigEditor(name: string): boolean {
   const n = name.trim().toLowerCase();
   return ROUTING_CONFIG_EDITORS.some((e) => e.toLowerCase() === n);
+}
+
+export function isCfo(name: string): boolean {
+  return name.trim().toLowerCase() === CFO_NAME.toLowerCase();
 }
 
 function assertSegregationOfDuties(): void {

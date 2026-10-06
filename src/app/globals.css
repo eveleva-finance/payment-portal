@@ -20,6 +20,8 @@
   --blue-bg: #e7f0fe;
   --purple: #6941c6;
   --purple-bg: #ece9fe;
+  --teal: #0e7490;
+  --teal-bg: #e0f6f8;
   --gray: #6b7280;
   --gray-bg: #eef0f3;
 
@@ -153,6 +155,7 @@ tbody tr:hover td { background: #fafbfc; }
 .status-AWAITING_CONFIRMATION { background: var(--blue-bg); color: var(--blue); }
 .status-OWNER_APPROVAL { background: var(--purple-bg); color: var(--purple); }
 .status-FC_REVIEW { background: var(--amber-bg); color: var(--amber); }
+.status-CFO_DECISION { background: var(--teal-bg); color: var(--teal); }
 .status-APPROVED { background: var(--green-bg); color: var(--green); }
 .status-REJECTED { background: var(--red-bg); color: var(--red); }
 

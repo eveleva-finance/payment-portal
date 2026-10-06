@@ -7,6 +7,7 @@
 
 import { Prisma, type ValidationStatus } from '@prisma/client';
 import { prisma } from './db';
+import { appendEvent } from './statemachine';
 
 export interface CreditorDetails {
   vendorName: string;
@@ -82,6 +83,57 @@ export function validateCreditor(details: CreditorDetails): ValidationResult {
 
   const status: ValidationStatus = !checked ? 'NOT_CHECKED' : errors.length ? 'INVALID' : 'VALID';
   return { rail, status, errors };
+}
+
+// Shared by the FC's direct-approve path and the CFO Decision stage's
+// release/approve actions — both end the same way: build the immutable
+// snapshot and log it, regardless of which stage actually got the request
+// to APPROVED.
+export async function finalizeApprovedPayment(
+  requestId: string,
+  request: {
+    amount: string;
+    currency: string;
+    vendorName: string | null;
+    vendorIban: string | null;
+    vendorAccountNumber: string | null;
+    vendorSwift: string | null;
+    vendorBankCode: string | null;
+    vendorBankName: string | null;
+    vendorBankAddress: string | null;
+    purposeCode: string | null;
+  },
+  paymentMeans: { rail: string | null; label: string | null }
+) {
+  const instruction = await buildPaymentInstruction(
+    requestId,
+    request.amount,
+    request.currency,
+    {
+      vendorName: request.vendorName!,
+      iban: request.vendorIban,
+      accountNumber: request.vendorAccountNumber,
+      swift: request.vendorSwift,
+      bankCode: request.vendorBankCode,
+      bankName: request.vendorBankName,
+      bankAddress: request.vendorBankAddress,
+    },
+    paymentMeans,
+    request.purposeCode
+  );
+  await appendEvent({
+    requestId,
+    eventType: 'payment_instruction_built',
+    actor: 'system',
+    comment: `${
+      instruction.validationStatus === 'VALID'
+        ? `Payment instruction built and validated for the ${instruction.rail} rail.`
+        : instruction.validationStatus === 'INVALID'
+          ? `Payment instruction built, but validation failed: ${(instruction.validationErrors as string[]).join('; ')}`
+          : 'Payment instruction built; no rail-specific checksum applies to these details.'
+    }${paymentMeans.label ? ` Payment means: ${paymentMeans.label}.` : ''}`,
+  });
+  return instruction;
 }
 
 export async function buildPaymentInstruction(

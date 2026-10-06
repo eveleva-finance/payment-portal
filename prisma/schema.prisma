@@ -19,8 +19,21 @@ enum RequestStatus {
   // assigned to nobody never sits in a stage no one can act on).
   OWNER_APPROVAL
   FC_REVIEW             // confirmed, waiting for Financial Controller check
+  // Phase 3 (§5 stage 3): the FC passed it on and a stage-3 trigger fired —
+  // waiting on the CFO, in one of two modes (see CfoMode). Skipped straight
+  // to APPROVED when no trigger matches at all.
+  CFO_DECISION
   APPROVED               // approved — terminal (happy path)
   REJECTED                // rejected — terminal
+}
+
+// §5: "the CFO's default role above the threshold is release, not
+// re-approval" (RELEASE) vs. "full CFO approval is reserved for the cases
+// where nobody else has decided" (APPROVAL). Approval always supersedes
+// release when both would apply (see src/lib/cfoTrigger.ts).
+enum CfoMode {
+  RELEASE
+  APPROVAL
 }
 
 // Phase 2 (demo slice): what the invoice's bank details look like against
@@ -92,6 +105,13 @@ model PaymentRequest {
   // README.md's "Cost centres" section for what's still missing.
   costCentreId String?
   costCentre   CostCentre? @relation(fields: [costCentreId], references: [id])
+
+  // §5 stage 3: set when the FC passes the request on and a trigger fires
+  // (see src/lib/cfoTrigger.ts). cfoTriggerReasons records which signals
+  // matched, in plain language, so the CFO's screen shows "why it arrived"
+  // instead of just the amount — null until the request reaches CFO_DECISION.
+  cfoMode           CfoMode?
+  cfoTriggerReasons Json?
 
   // §5: "a request keeps the configuration it started under" — stamped at
   // confirmation (see confirm/route.ts) from whatever routing_config row

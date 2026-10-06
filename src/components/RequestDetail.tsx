@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { RequestStatus, BeneficiaryStatus, ValidationStatus } from '@prisma/client';
+import type { RequestStatus, BeneficiaryStatus, ValidationStatus, CfoMode } from '@prisma/client';
 import {
   STATUS_LABELS,
   BENEFICIARY_STATUS_LABELS,
@@ -53,6 +53,8 @@ export interface SerializedRequest {
   purposeCode: string | null;
   costCentreId: string | null;
   costCentre: { id: string; name: string; ownerName: string } | null;
+  cfoMode: CfoMode | null;
+  cfoTriggerReasons: string[] | null;
   extractionConfidence: Record<string, number> | null;
   requesterName: string;
   fcName: string;
@@ -172,6 +174,8 @@ export default function RequestDetail({
           {request.status === 'FC_REVIEW' && (
             <ReviewPanel request={request} vendorTwoVerifierThresholdUsd={vendorTwoVerifierThresholdUsd} />
           )}
+
+          {request.status === 'CFO_DECISION' && <CfoDecisionPanel request={request} />}
 
           {request.status === 'APPROVED' && (
             <section className="panel">
@@ -504,6 +508,83 @@ function OwnerReviewPanel({ request }: { request: SerializedRequest }) {
         <button className="primary" disabled={busy !== null} onClick={() => act('approve')}>
           {busy === 'approve' ? 'Approving…' : 'Approve'}
         </button>
+        <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
+          {busy === 'return' ? 'Returning…' : 'Return for correction'}
+        </button>
+        <button className="danger" disabled={busy !== null} onClick={() => act('reject')}>
+          {busy === 'reject' ? 'Rejecting…' : 'Reject'}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function CfoDecisionPanel({ request }: { request: SerializedRequest }) {
+  const router = useRouter();
+  const [actor, setActor] = useState('');
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const isRelease = request.cfoMode === 'RELEASE';
+
+  async function act(action: 'release' | 'approve' | 'reject' | 'return') {
+    setError(null);
+    if ((action === 'reject' || action === 'return') && !comment.trim()) {
+      setError('Enter a reason in the comment field');
+      return;
+    }
+    setBusy(action);
+    try {
+      const res = await fetch(`/api/requests/${request.id}/cfo-decision`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, actor, comment }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Action failed');
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <h2>CFO decision — {isRelease ? 'Release' : 'Approval'}</h2>
+      {error && <div className="error-banner">{error}</div>}
+      <p className="hint">
+        {isRelease
+          ? 'The amount is already approved — this is only about payment timing.'
+          : 'Why this reached the CFO:'}
+      </p>
+      {!!request.cfoTriggerReasons?.length && (
+        <ul>
+          {request.cfoTriggerReasons.map((reason, i) => (
+            <li key={i}>{reason}</li>
+          ))}
+        </ul>
+      )}
+      <div className="field-row">
+        <label htmlFor="cfo">CFO</label>
+        <input id="cfo" type="text" value={actor} onChange={(e) => setActor(e.target.value)} placeholder="e.g. Sam Osei" />
+      </div>
+      <div className="field-row">
+        <label htmlFor="cfo-comment">Comment (required for reject or return)</label>
+        <textarea id="cfo-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
+      </div>
+      <div className="actions">
+        {isRelease ? (
+          <button className="primary" disabled={busy !== null} onClick={() => act('release')}>
+            {busy === 'release' ? 'Releasing…' : 'Release'}
+          </button>
+        ) : (
+          <button className="primary" disabled={busy !== null} onClick={() => act('approve')}>
+            {busy === 'approve' ? 'Approving…' : 'Approve'}
+          </button>
+        )}
         <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
           {busy === 'return' ? 'Returning…' : 'Return for correction'}
         </button>

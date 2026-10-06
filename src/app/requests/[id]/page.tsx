@@ -70,6 +70,8 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     costCentre: request.costCentre
       ? { id: request.costCentre.id, name: request.costCentre.name, ownerName: request.costCentre.ownerName }
       : null,
+    cfoMode: request.cfoMode,
+    cfoTriggerReasons: (request.cfoTriggerReasons as string[] | null) ?? null,
     extractionConfidence: (request.extractionConfidence as Record<string, number> | null) ?? null,
     requesterName: request.requesterName,
     fcName: request.fcName,

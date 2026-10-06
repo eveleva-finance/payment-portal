@@ -2,17 +2,17 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
-import { transition, appendEvent, TransitionError } from '@/lib/statemachine';
-import { buildPaymentInstruction } from '@/lib/paymentInstruction';
+import { transition, TransitionError } from '@/lib/statemachine';
+import { finalizeApprovedPayment } from '@/lib/paymentInstruction';
 import { needsSecondVerifier } from '@/lib/roles';
 import { getConfigValue } from '@/lib/routingConfig';
+import { evaluateCfoTrigger } from '@/lib/cfoTrigger';
 import { resolvePaymentMeans } from '@/lib/paymentMeans';
 import type { RequestStatus } from '@prisma/client';
 
 type Action = 'approve' | 'reject' | 'return';
 
-const TARGET: Record<Action, RequestStatus> = {
-  approve: 'APPROVED',
+const SIMPLE_TARGET: Partial<Record<Action, RequestStatus>> = {
   reject: 'REJECTED',
   return: 'AWAITING_CONFIRMATION',
 };
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const { id } = await params;
   const body = await req.json().catch(() => null);
   const action = body?.action as Action | undefined;
-  if (!action || !TARGET[action]) {
+  if (!action || !(action === 'approve' || SIMPLE_TARGET[action])) {
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
   }
 
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const current = await prisma.paymentRequest.findUnique({
     where: { id },
-    include: { beneficiary: true },
+    include: { beneficiary: true, costCentre: true },
   });
   if (!current) return NextResponse.json({ error: 'Request not found' }, { status: 404 });
   if (current.status !== 'FC_REVIEW') {
@@ -92,44 +92,61 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const actor = typeof body?.actor === 'string' && body.actor.trim() ? body.actor.trim() : current.fcName;
 
   try {
-    const updated = await transition({
-      requestId: id,
-      to: TARGET[action],
-      actor,
-      eventType: EVENT_TYPE[action],
-      comment: comment || (action === 'approve' ? 'Financial Controller approved the request' : undefined),
-      data: action === 'reject' ? { rejectReason: comment } : undefined,
-    });
+    let target: RequestStatus;
+    let eventType = EVENT_TYPE[action];
+    let transitionComment: string | undefined = comment || undefined;
+    let data: Record<string, unknown> | undefined = action === 'reject' ? { rejectReason: comment } : undefined;
+    let cfoTrigger: Awaited<ReturnType<typeof evaluateCfoTrigger>> | null = null;
 
     if (action === 'approve') {
-      const instruction = await buildPaymentInstruction(
-        id,
-        updated.amount!.toString(),
-        updated.currency!,
-        {
-          vendorName: updated.vendorName!,
-          iban: updated.vendorIban,
-          accountNumber: updated.vendorAccountNumber,
-          swift: updated.vendorSwift,
-          bankCode: updated.vendorBankCode,
-          bankName: updated.vendorBankName,
-          bankAddress: updated.vendorBankAddress,
-        },
-        { rail: paymentMeans.rail, label: paymentMeans.label },
-        updated.purposeCode
-      );
-      await appendEvent({
-        requestId: id,
-        eventType: 'payment_instruction_built',
-        actor: 'system',
-        comment: `${
-          instruction.validationStatus === 'VALID'
-            ? `Payment instruction built and validated for the ${instruction.rail} rail.`
-            : instruction.validationStatus === 'INVALID'
-              ? `Payment instruction built, but validation failed: ${(instruction.validationErrors as string[]).join('; ')}`
-              : 'Payment instruction built; no rail-specific checksum applies to these details.'
-        }${paymentMeans.label ? ` Payment means: ${paymentMeans.label}.` : ''}`,
+      // §5: "evaluate stage_triggers against the request's config snapshot"
+      // — read at the end of FC Review, the moment the FC passes the
+      // request on, so a request only reaches the CFO when a trigger
+      // actually matches; otherwise it's done.
+      cfoTrigger = await evaluateCfoTrigger({
+        costCentreName: current.costCentre?.name ?? null,
+        beneficiaryStatus: current.beneficiaryStatus,
+        amount: current.amount?.toString() ?? null,
       });
+      if (cfoTrigger.mode) {
+        target = 'CFO_DECISION';
+        eventType = 'passed_to_cfo';
+        transitionComment = `Passed to the CFO (${cfoTrigger.mode === 'RELEASE' ? 'release' : 'approval'}): ${cfoTrigger.reasons.join('; ')}`;
+        data = { cfoMode: cfoTrigger.mode, cfoTriggerReasons: cfoTrigger.reasons as unknown as object };
+      } else {
+        target = 'APPROVED';
+        transitionComment = comment || 'Financial Controller approved the request';
+      }
+    } else {
+      target = SIMPLE_TARGET[action]!;
+    }
+
+    const updated = await transition({
+      requestId: id,
+      to: target,
+      actor,
+      eventType,
+      comment: transitionComment,
+      data,
+    });
+
+    if (target === 'APPROVED') {
+      await finalizeApprovedPayment(
+        id,
+        {
+          amount: updated.amount!.toString(),
+          currency: updated.currency!,
+          vendorName: updated.vendorName,
+          vendorIban: updated.vendorIban,
+          vendorAccountNumber: updated.vendorAccountNumber,
+          vendorSwift: updated.vendorSwift,
+          vendorBankCode: updated.vendorBankCode,
+          vendorBankName: updated.vendorBankName,
+          vendorBankAddress: updated.vendorBankAddress,
+          purposeCode: updated.purposeCode,
+        },
+        { rail: paymentMeans.rail, label: paymentMeans.label }
+      );
     }
 
     return NextResponse.json(updated);
