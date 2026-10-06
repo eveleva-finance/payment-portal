@@ -334,6 +334,7 @@ model CostCentre {
 
   requests PaymentRequest[]
   mandates Mandate[]
+  delegations OwnerDelegation[]
 
   @@map("cost_centres")
 }
@@ -455,4 +456,56 @@ model MandateDraw {
 
   @@unique([mandateId, periodKey, drawSeq])
   @@map("mandate_draws")
+}
+
+// §3's delegations / §7 "Delegation": "A budget owner sets a delegate for
+// a date range, scoped to all their cost centres or to named ones... With
+// an owner's signature now required on every request, delegation is no
+// longer a convenience: without it, one person's leave stalls their whole
+// cost centre." Self-service: a delegation's createdBy must be the owner
+// it delegates from (see src/lib/delegation.ts). No `delegated_from_id` on
+// PaymentRequest — the acting delegate is already recorded as the event's
+// actor, and the comment names the owner they stood in for.
+model OwnerDelegation {
+  id            String   @id @default(uuid())
+  fromOwnerName String
+  toName        String
+
+  // null = every cost centre fromOwnerName owns, not just this one
+  costCentreId String?
+  costCentre   CostCentre? @relation(fields: [costCentreId], references: [id])
+
+  startsOn  DateTime @db.Date
+  endsOn    DateTime @db.Date
+  createdBy String
+  createdAt DateTime @default(now())
+
+  @@map("owner_delegations")
+}
+
+// §7 "The Deputy CFO sees the same console": "deputy_activations ...
+// mode = standing lets the deputy act at any time, mode = absence only
+// inside a dated window the CFO or CEO opens." One named deputy only (see
+// DEPUTY_CFO_NAME in src/lib/roles.ts) — this demo has no multi-deputy
+// case to model. Revoked by setting revokedAt rather than deleting, so the
+// history of who was deputized and when stays on the record.
+enum DeputyMode {
+  STANDING
+  ABSENCE
+}
+
+model CfoDeputyActivation {
+  id   String     @id @default(uuid())
+  mode DeputyMode
+
+  // required for ABSENCE, null for STANDING
+  startsOn DateTime? @db.Date
+  endsOn   DateTime? @db.Date
+
+  activatedBy String // must be the CEO or the CFO — see isRoutingConfigEditor
+  reason      String
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@map("cfo_deputy_activations")
 }

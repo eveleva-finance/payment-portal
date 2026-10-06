@@ -3,6 +3,7 @@ export const runtime = 'nodejs';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { transition, TransitionError } from '@/lib/statemachine';
+import { findActiveOwnerDelegate } from '@/lib/delegation';
 import type { RequestStatus } from '@prisma/client';
 
 type Action = 'approve' | 'reject' | 'return';
@@ -21,10 +22,9 @@ const EVENT_TYPE: Record<Action, string> = {
 
 // §5 stage 1: the budget owner for the request's cost centre decides
 // whether Provectus wants to spend this money at all, before the FC
-// checks coding, the beneficiary and the payment instruction. No
-// delegate/deputy concept here (see src/lib/roles.ts's pattern for the
-// same simplification on the Vendor Administrator side) — only the
-// named owner on the cost centre record may act.
+// checks coding, the beneficiary and the payment instruction. §7
+// "Delegation": an active delegate for this owner/cost centre may act in
+// their place — see src/lib/delegation.ts.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const body = await req.json().catch(() => null);
@@ -57,9 +57,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!actor) {
     return NextResponse.json({ error: "Enter the budget owner's name" }, { status: 400 });
   }
-  if (actor.toLowerCase() !== current.costCentre.ownerName.toLowerCase()) {
+  const isOwner = actor.toLowerCase() === current.costCentre.ownerName.toLowerCase();
+  const delegation = isOwner ? null : await findActiveOwnerDelegate(current.costCentre, actor);
+  if (!isOwner && !delegation) {
     return NextResponse.json(
-      { error: `Only ${current.costCentre.ownerName}, the budget owner for ${current.costCentre.name}, may act on this request` },
+      {
+        error: `Only ${current.costCentre.ownerName}, the budget owner for ${current.costCentre.name} (or an active delegate), may act on this request`,
+      },
       { status: 403 }
     );
   }
@@ -70,7 +74,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       to: TARGET[action],
       actor,
       eventType: EVENT_TYPE[action],
-      comment: comment || (action === 'approve' ? 'Budget owner approved the request' : undefined),
+      comment:
+        (comment || (action === 'approve' ? 'Budget owner approved the request' : '')) +
+        (delegation ? ` (acting as delegate for ${current.costCentre.ownerName})` : ''),
       data: action === 'reject' ? { rejectReason: comment } : undefined,
     });
 

@@ -5,7 +5,8 @@ import { prisma } from '@/lib/db';
 import { transition, TransitionError } from '@/lib/statemachine';
 import { finalizeApprovedPayment } from '@/lib/paymentInstruction';
 import { resolvePaymentMeans } from '@/lib/paymentMeans';
-import { isCfo, CFO_NAME } from '@/lib/roles';
+import { CFO_NAME } from '@/lib/roles';
+import { isCfoOrActiveDeputy } from '@/lib/delegation';
 import type { RequestStatus } from '@prisma/client';
 
 type Action = 'release' | 'approve' | 'reject' | 'return';
@@ -25,9 +26,9 @@ const EVENT_TYPE: Record<Action, string> = {
 };
 
 // §5 stage 3: the CFO's decision once a stage_triggers-equivalent signal
-// fires (see src/lib/cfoTrigger.ts). No Deputy CFO (`deputy_activations`)
-// here — only the one named CFO may act, mirroring the Owner Approval and
-// Vendor Administrator patterns elsewhere in this demo.
+// fires (see src/lib/cfoTrigger.ts). §7 "The Deputy CFO sees the same
+// console" — an activated deputy may act exactly like the CFO here (see
+// src/lib/delegation.ts).
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const body = await req.json().catch(() => null);
@@ -60,8 +61,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!actor) {
     return NextResponse.json({ error: "Enter the CFO's name" }, { status: 400 });
   }
-  if (!isCfo(actor)) {
-    return NextResponse.json({ error: `Only ${CFO_NAME}, the CFO, may act on this request` }, { status: 403 });
+  if (!(await isCfoOrActiveDeputy(actor))) {
+    return NextResponse.json(
+      { error: `Only ${CFO_NAME}, the CFO (or an activated deputy), may act on this request` },
+      { status: 403 }
+    );
   }
 
   try {

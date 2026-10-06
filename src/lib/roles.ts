@@ -48,8 +48,7 @@ export const RESTRICTED_ROLE_HOLDERS = ['Avery Chen', 'Morgan Reyes', 'Sam Osei'
 // else") and §5 stage 3 (the CFO Decision stage itself). Same
 // hardcoded-named-person stand-in as VENDOR_ADMINISTRATORS and the
 // cost-centre budget owners above — this demo has no real role/auth system
-// to check a CEO/CFO assignment against instead, and no Deputy CFO (§7's
-// `deputy_activations`) — only the named CFO can act on CFO Decision.
+// to check a CEO/CFO assignment against instead.
 export const CEO_NAME = 'Dana Whitfield';
 export const CFO_NAME = 'Sam Osei';
 export const ROUTING_CONFIG_EDITORS = [CEO_NAME, CFO_NAME];
@@ -62,6 +61,13 @@ export function isRoutingConfigEditor(name: string): boolean {
 export function isCfo(name: string): boolean {
   return name.trim().toLowerCase() === CFO_NAME.toLowerCase();
 }
+
+// §7 "The Deputy CFO sees the same console" — one named deputy, activated
+// through src/lib/delegation.ts's CfoDeputyActivation (mode standing/
+// absence). This constant is just the identity; whether the deputy may
+// currently act is a DB-backed check (`isCfoOrActiveDeputy` in
+// src/lib/delegation.ts), unlike the plain-sync `isCfo` above.
+export const DEPUTY_CFO_NAME = 'Priya Kapoor';
 
 function assertSegregationOfDuties(): void {
   const conflicts = VENDOR_ADMINISTRATORS.filter((a) =>

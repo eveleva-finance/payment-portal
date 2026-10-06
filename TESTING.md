@@ -465,6 +465,68 @@
 
 ---
 
+## Блок K. Delegation и CFO deputy (Фаза 3, §7)
+
+### TC38 — Budget owner delegation: только сам владелец может её создать
+
+**Шаги:**
+1. Открой **Delegation** в сайдбаре.
+2. В блоке "Budget owner delegation" впиши "You" = `Avery Chen`, "Delegate to" = `Taylor Reed`, cost centre оставь `— all of mine —`, даты — любой диапазон на ближайшую неделю. Нажми **Create delegation**.
+3. Повтори, но "You" впиши `Morgan Reyes` (владелец Legal, не IT) с теми же остальными полями.
+
+**Ожидаемый результат:** шаг 2 — делегирование создаётся и появляется в таблице "All owner delegations" с Cost centre = "All cost centres owned". Шаг 3 — тоже создаётся (Morgan Reyes — реальный владелец Legal, так что это валидно) — обе строки видны в таблице. Если же попытаться создать делегирование от имени несуществующего владельца (например `Nobody`), будет ошибка `"Nobody" is not the owner of any active cost centre`.
+
+---
+
+### TC39 — Делегат действует на Owner Approval вместо владельца
+
+**Предусловие:** делегирование из TC38 (`Avery Chen → Taylor Reed`, все cost centres, окно покрывает сегодня).
+
+**Шаги:**
+1. Загрузи любой счёт, на подтверждении выбери cost centre `IT (Avery Chen)`.
+2. На экране **Owner Approval** впиши в поле "Budget owner" случайное имя, не владельца и не делегата, нажми **Approve**.
+3. Исправь на `Taylor Reed` (делегат, не сам владелец), нажми **Approve** ещё раз.
+
+**Ожидаемый результат:** шаг 2 — ошибка `Only Avery Chen, the budget owner for IT (or an active delegate), may act on this request`. Шаг 3 — статус становится **FC Review**. В журнале запись "Budget owner approved the request (acting as delegate for Avery Chen)" — явно видно, что действовал делегат, а не сам владелец.
+
+---
+
+### TC40 — CFO deputy: активировать может только CEO/CFO, деятельность по режиму
+
+**Шаги:**
+1. В блоке "CFO deputy" впиши Mode = `Standing (always)`, Activated by = `Random Person`, Reason = `test`, нажми **Activate deputy**.
+2. Исправь Activated by на `Dana Whitfield` (CEO), нажми ещё раз.
+3. Дойди до любой заявки в статусе **CFO Decision**. Впиши в поле "CFO" имя `Priya Kapoor` (это и есть деputy), нажми Release/Approve.
+
+**Ожидаемый результат:** шаг 1 — ошибка `Only the CEO or the CFO may activate the deputy`. Шаг 2 — активация создаётся, в таблице "Deputy activation history" — строка `STANDING`, статус **Active**. Шаг 3 — заявка успешно переходит в **Approved** от имени `Priya Kapoor` — деputy действует наравне с CFO (`Sam Osei`), хотя сам не является CFO.
+
+---
+
+### TC41 — Отзыв деputy немедленно убирает доступ
+
+**Предусловие:** активация из TC40 (STANDING, активна).
+
+**Шаги:**
+1. В строке активации впиши в поле рядом с кнопкой **Revoke** имя `Random Person`, нажми **Revoke**.
+2. Исправь на `Sam Osei` (CFO), нажми **Revoke** ещё раз.
+3. Дойди до новой заявки в статусе **CFO Decision**, попробуй выполнить действие от имени `Priya Kapoor`.
+
+**Ожидаемый результат:** шаг 1 — ошибка `Only the CEO or the CFO may revoke the deputy`. Шаг 2 — статус активации меняется на **Revoked**. Шаг 3 — ошибка `Only Sam Osei, the CFO (or an activated deputy), may act on this request` — деputy больше не может действовать.
+
+---
+
+### TC42 — ABSENCE-режим: доступ только внутри указанного окна дат
+
+**Шаги:**
+1. В блоке "CFO deputy" выбери Mode = `Absence (dated window)`, укажи даты в прошлом (например, месяц назад), Activated by = `Sam Osei`, Reason = `test past`, нажми **Activate deputy**.
+2. На новой заявке в статусе **CFO Decision** попробуй действовать от имени `Priya Kapoor`.
+3. Создай ещё одну активацию с датами, покрывающими сегодняшний день, нажми **Activate deputy**.
+4. Повтори попытку на той же заявке от имени `Priya Kapoor`.
+
+**Ожидаемый результат:** шаг 1 — активация создаётся (прошедшее окно — не ошибка валидации, просто не будет активным). Шаг 2 — ошибка доступа (окно уже прошло). Шаг 3 — таблица показывает новую строку со статусом **Active**. Шаг 4 — действие проходит успешно.
+
+---
+
 ## Итого
 
-37 кейсов покрывают: загрузку/распознавание PDF (3 языка/формата), подтверждение/правки, весь статус-цикл (Approve/Reject/Return), журнал аудита, реестр бенефициаров (NEW/MATCHED/MISMATCH), роль Vendor Administrator с контролем доступа и разделением обязанностей, порог второго верификатора, матрицу способов оплаты, обязательные коды назначения платежа, справочник банковских шаблонов, реестр cost centres (с разделением обязанностей в обратную сторону), этап Owner Approval (привязка заявки, контроль доступа, approve/reject/return, регрессия без cost centre), экран Thresholds/routing_config (контроль доступа CEO/CFO, обязательная причина, версионированная история изменений, реальное потребление порога вторым верификатором), этап CFO Decision (режимы Release/Approval, контроль доступа только у CFO, reject/return, регрессия без сработавшего триггера), mandates (создание с валидацией и контролем доступа, matched-заявка пропускает Owner Approval и наследует cost centre, claim и лимит draws per period, deviation по сумме, suspend/контроль доступа CFO), no-invoice route (закрытый список причин, ручной ввод, порог суммы с возвратом реквестеру, обязательный зарезервированный CFO approval, отсутствие файла) и re-coding из FC Review (перенаправление новому владельцу, резолвленный diff в журнале, запрет для matched mandate draw).
+42 кейса покрывают: загрузку/распознавание PDF (3 языка/формата), подтверждение/правки, весь статус-цикл (Approve/Reject/Return), журнал аудита, реестр бенефициаров (NEW/MATCHED/MISMATCH), роль Vendor Administrator с контролем доступа и разделением обязанностей, порог второго верификатора, матрицу способов оплаты, обязательные коды назначения платежа, справочник банковских шаблонов, реестр cost centres (с разделением обязанностей в обратную сторону), этап Owner Approval (привязка заявки, контроль доступа, approve/reject/return, регрессия без cost centre), экран Thresholds/routing_config (контроль доступа CEO/CFO, обязательная причина, версионированная история изменений, реальное потребление порога вторым верификатором), этап CFO Decision (режимы Release/Approval, контроль доступа только у CFO, reject/return, регрессия без сработавшего триггера), mandates (создание с валидацией и контролем доступа, matched-заявка пропускает Owner Approval и наследует cost centre, claim и лимит draws per period, deviation по сумме, suspend/контроль доступа CFO), no-invoice route (закрытый список причин, ручной ввод, порог суммы с возвратом реквестеру, обязательный зарезервированный CFO approval, отсутствие файла), re-coding из FC Review (перенаправление новому владельцу, резолвленный diff в журнале, запрет для matched mandate draw) и delegation/CFO deputy (самостоятельное создание делегирования владельцем, делегат действует на Owner Approval, активация/отзыв deputy только CEO/CFO, режимы STANDING/ABSENCE с проверкой окна дат).

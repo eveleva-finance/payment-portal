@@ -574,7 +574,7 @@ function OwnerReviewPanel({ request }: { request: SerializedRequest }) {
       {error && <div className="error-banner">{error}</div>}
       <p className="hint">
         {request.costCentre
-          ? `Cost centre: ${request.costCentre.name}, owned by ${request.costCentre.ownerName}. Only they may act here.`
+          ? `Cost centre: ${request.costCentre.name}, owned by ${request.costCentre.ownerName}. Only they (or an active delegate) may act here.`
           : 'This request has no cost centre on file.'}
       </p>
       <div className="field-row">

@@ -12,8 +12,9 @@
 import type { Mandate, MandatePeriodicity } from '@prisma/client';
 import { prisma } from './db';
 import { normalizeVendorKey } from './beneficiary';
-import { isCfo, CFO_NAME } from './roles';
+import { CFO_NAME } from './roles';
 import { getConfigValue } from './routingConfig';
+import { findActiveOwnerDelegate, isCfoOrActiveDeputy } from './delegation';
 
 const PERIODICITIES: MandatePeriodicity[] = ['MONTHLY', 'QUARTERLY', 'SEMIANNUAL', 'ANNUAL'];
 
@@ -102,13 +103,18 @@ export async function createMandate(input: CreateMandateInput): Promise<Mandate>
   const ownerApprovedBy = input.ownerApprovedBy.trim();
   if (!ownerApprovedBy) throw new MandateInputError("Enter the budget owner's name");
   if (ownerApprovedBy.toLowerCase() !== costCentre.ownerName.toLowerCase()) {
-    throw new MandateInputError(`Only ${costCentre.ownerName}, the budget owner for ${costCentre.name}, may approve this mandate`);
+    const delegation = await findActiveOwnerDelegate(costCentre, ownerApprovedBy);
+    if (!delegation) {
+      throw new MandateInputError(
+        `Only ${costCentre.ownerName}, the budget owner for ${costCentre.name} (or an active delegate), may approve this mandate`
+      );
+    }
   }
 
   const cfoApprovedBy = input.cfoApprovedBy.trim();
   if (!cfoApprovedBy) throw new MandateInputError("Enter the CFO's name");
-  if (!isCfo(cfoApprovedBy)) {
-    throw new MandateInputError(`Only ${CFO_NAME}, the CFO, may approve this mandate`);
+  if (!(await isCfoOrActiveDeputy(cfoApprovedBy))) {
+    throw new MandateInputError(`Only ${CFO_NAME}, the CFO (or an activated deputy), may approve this mandate`);
   }
 
   const approvalEvidence = input.approvalEvidence.trim();
@@ -162,7 +168,9 @@ export async function createMandate(input: CreateMandateInput): Promise<Mandate>
 export async function setMandateStatus(mandateId: string, actor: string, status: 'ACTIVE' | 'SUSPENDED'): Promise<Mandate> {
   const trimmed = actor.trim();
   if (!trimmed) throw new MandateInputError("Enter the CFO's name");
-  if (!isCfo(trimmed)) throw new MandateInputError(`Only ${CFO_NAME}, the CFO, may change a mandate's status`);
+  if (!(await isCfoOrActiveDeputy(trimmed))) {
+    throw new MandateInputError(`Only ${CFO_NAME}, the CFO (or an activated deputy), may change a mandate's status`);
+  }
 
   const mandate = await prisma.mandate.findUnique({ where: { id: mandateId } });
   if (!mandate) throw new MandateInputError('Mandate not found');
