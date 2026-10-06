@@ -46,6 +46,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </svg>
                 Export Templates
               </Link>
+              <Link href="/cost-centres" className="nav-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                  <path d="M4 20V10l8-6 8 6v10" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+                  <path d="M9 20v-6h6v6" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+                </svg>
+                Cost Centres
+              </Link>
               <span className="nav-item disabled" aria-disabled="true">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
                   <path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z" stroke="currentColor" strokeWidth="1.6" />

@@ -225,3 +225,20 @@ model RequestEvent {
   @@index([requestId, seq])
   @@map("request_events")
 }
+
+// Phase 3 (demo slice): §5's budget-owner -> cost-centre mapping — "which
+// named person owns which cost centre... every request now needs one, so
+// an unmapped cost centre sends its spend to the CFO" (§12 item 13, the
+// design doc's own "largest dependency"). This is just the mapping itself,
+// managed through the portal (add a department, name its owner); wiring a
+// request to a cost centre and adding the owner-approval stage ahead of
+// FC Review is a later step, not part of this slice.
+model CostCentre {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  ownerName String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@map("cost_centres")
+}
