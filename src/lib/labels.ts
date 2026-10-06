@@ -24,6 +24,7 @@ export const VALIDATION_STATUS_LABELS: Record<ValidationStatus, string> = {
 
 export const EVENT_LABELS: Record<string, string> = {
   invoice_attached: 'Invoice uploaded',
+  no_invoice_selected: 'No-invoice route selected (§9a)',
   extraction_completed: 'Fields extracted',
   field_changed: 'Fields edited by requester',
   confirmed: 'Requester confirmed the request',

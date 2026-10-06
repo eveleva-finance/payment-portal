@@ -109,6 +109,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         amount: current.amount?.toString() ?? null,
         mandateState: current.mandateState,
         mandateVariancePct: current.mandateVariancePct ? Number(current.mandateVariancePct) : null,
+        noInvoice: current.noInvoice,
       });
       if (cfoTrigger.mode) {
         target = 'CFO_DECISION';

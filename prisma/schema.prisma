@@ -89,11 +89,21 @@ model PaymentRequest {
   number   Int    @unique @default(autoincrement())
   status   RequestStatus @default(EXTRACTING)
 
-  // source document
-  fileKey    String
-  fileName   String
-  fileBytes  Int
-  fileSha256 String
+  // source document — null for a §9a no-invoice request, which has none.
+  fileKey    String?
+  fileName   String?
+  fileBytes  Int?
+  fileSha256 String?
+
+  // §9a "the no-invoice route": a request with no document at all, gated
+  // on an amount cap and a closed reason list (see src/lib/noInvoiceReasons.ts)
+  // rather than a free-text explanation. noInvoiceNote is only ever set for
+  // the "other" reason, which requires one. This demo has no substitute-
+  // document upload (the design's requires_document flow) — see the
+  // reasons file's own disclosed gap — and no `mandate_shadow` detection.
+  noInvoice           Boolean @default(false)
+  noInvoiceReasonCode String?
+  noInvoiceNote       String?
 
   // fields the extractor pre-fills; the requester reviews and can edit every one
   vendorName          String?

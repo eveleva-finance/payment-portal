@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { prisma } from '@/lib/db';
 import { STATUS_LABELS, formatMoney, formatDateTime } from '@/lib/labels';
 import UploadForm from '@/components/UploadForm';
+import NoInvoiceForm from '@/components/NoInvoiceForm';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,11 @@ export default async function HomePage() {
       <section className="panel">
         <h2>New Request</h2>
         <UploadForm />
+      </section>
+
+      <section className="panel">
+        <h2>No invoice? (§9a)</h2>
+        <NoInvoiceForm />
       </section>
 
       <section className="panel">
@@ -59,7 +65,10 @@ function RequestRow({
       <td className="mono">
         <Link href={`/requests/${request.id}`}>#{request.number}</Link>
       </td>
-      <td>{request.vendorName ?? <span className="muted">—</span>}</td>
+      <td>
+        {request.vendorName ?? <span className="muted">—</span>}
+        {request.noInvoice && <span className="hint ml-sm">no invoice</span>}
+      </td>
       <td className="mono">{formatMoney(request.amount?.toString(), request.currency)}</td>
       <td>
         <span className={`status-pill status-${request.status}`}>{STATUS_LABELS[request.status]}</span>

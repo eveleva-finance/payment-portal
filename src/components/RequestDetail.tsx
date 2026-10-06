@@ -16,6 +16,7 @@ import {
 } from '@/lib/labels';
 import { VENDOR_ADMINISTRATORS, needsSecondVerifier } from '@/lib/roles';
 import { requiresPurposeCode, PURPOSE_CODES_BY_CURRENCY } from '@/lib/purposeCodes';
+import { findNoInvoiceReason } from '@/lib/noInvoiceReasons';
 
 export interface SerializedEvent {
   id: string;
@@ -33,9 +34,12 @@ export interface SerializedRequest {
   id: string;
   number: number;
   status: RequestStatus;
-  fileName: string;
-  fileBytes: number;
-  fileSha256: string;
+  fileName: string | null;
+  fileBytes: number | null;
+  fileSha256: string | null;
+  noInvoice: boolean;
+  noInvoiceReasonCode: string | null;
+  noInvoiceNote: string | null;
   vendorName: string | null;
   vendorTaxId: string | null;
   vendorIban: string | null;
@@ -147,14 +151,28 @@ export default function RequestDetail({
       </p>
 
       <div className="grid-2">
-        <section className="panel">
-          <h2>Invoice (PDF)</h2>
-          <iframe className="pdf-frame" src={`/api/files/${request.id}`} title="Invoice PDF" />
-          <p className="hint">
-            {request.fileName} · {(request.fileBytes / 1024).toFixed(0)} KB · SHA-256:{' '}
-            <span className="mono">{request.fileSha256.slice(0, 16)}…</span>
-          </p>
-        </section>
+        {request.noInvoice ? (
+          <section className="panel">
+            <h2>No invoice (§9a)</h2>
+            <div className="notice notice-warn">
+              <strong>Reason:</strong> {findNoInvoiceReason(request.noInvoiceReasonCode)?.label ?? request.noInvoiceReasonCode}
+              {request.noInvoiceNote && <p>{request.noInvoiceNote}</p>}
+            </div>
+            <p className="hint">
+              No document was ever attached to this request — every field was entered by hand, and this route
+              always ends at a CFO approval regardless of amount or category.
+            </p>
+          </section>
+        ) : (
+          <section className="panel">
+            <h2>Invoice (PDF)</h2>
+            <iframe className="pdf-frame" src={`/api/files/${request.id}`} title="Invoice PDF" />
+            <p className="hint">
+              {request.fileName} · {((request.fileBytes ?? 0) / 1024).toFixed(0)} KB · SHA-256:{' '}
+              <span className="mono">{request.fileSha256?.slice(0, 16)}…</span>
+            </p>
+          </section>
+        )}
 
         <div>
           {request.status === 'EXTRACTING' && (
@@ -262,7 +280,11 @@ function ConfirmPanel({
   return (
     <section className="panel">
       <h2>Review the extracted data</h2>
-      <p className="hint">The system pre-filled these fields from the PDF text. Fix anything misread, then confirm.</p>
+      <p className="hint">
+        {request.noInvoice
+          ? 'No invoice to read — fill in every field by hand, then confirm.'
+          : "The system pre-filled these fields from the PDF text. Fix anything misread, then confirm."}
+      </p>
       <form onSubmit={handleConfirm}>
         {error && <div className="error-banner">{error}</div>}
         <div className="field-row">
