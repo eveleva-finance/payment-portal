@@ -72,12 +72,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const changedFields: Record<string, { from: unknown; to: unknown }> = {};
 
   for (const key of EDITABLE_TEXT_FIELDS) {
-    if (key === 'currency') continue;
+    // currency and costCentreId get their own diff entries below —
+    // currency because it also needs amount's special handling, and
+    // costCentreId because a raw UUID in the journal is meaningless (see
+    // the resolved "costCentre" entry further down).
+    if (key === 'currency' || key === 'costCentreId') continue;
     const next = asNullableString(body[key]);
     data[key] = next;
     const prev = (current as unknown as Record<string, unknown>)[key];
     if ((prev ?? null) !== next) changedFields[key] = { from: prev ?? null, to: next };
   }
+  data.costCentreId = asNullableString(body.costCentreId);
   {
     const prevCurrency = current.currency;
     if ((prevCurrency ?? null) !== currency) changedFields.currency = { from: prevCurrency ?? null, to: currency };
@@ -98,11 +103,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   // Phase 3: optional for now (see README's "Cost centres" section) — if
   // one is picked, it must be a real, active cost centre.
-  if (data.costCentreId) {
-    const costCentre = await prisma.costCentre.findUnique({ where: { id: data.costCentreId as string } });
-    if (!costCentre || !costCentre.active) {
+  const nextCostCentreId = data.costCentreId as string | null;
+  if (nextCostCentreId !== current.costCentreId) {
+    const label = (cc: { name: string; ownerName: string } | null) => (cc ? `${cc.name} (${cc.ownerName})` : null);
+    const [prevCostCentre, nextCostCentre] = await Promise.all([
+      current.costCentreId ? prisma.costCentre.findUnique({ where: { id: current.costCentreId } }) : null,
+      nextCostCentreId ? prisma.costCentre.findUnique({ where: { id: nextCostCentreId } }) : null,
+    ]);
+    if (nextCostCentreId && (!nextCostCentre || !nextCostCentre.active)) {
       return NextResponse.json({ error: 'Select a valid, active cost centre' }, { status: 400 });
     }
+    changedFields.costCentre = { from: label(prevCostCentre), to: label(nextCostCentre) };
   }
 
   const actor = asNullableString(body.actor) || current.requesterName;
