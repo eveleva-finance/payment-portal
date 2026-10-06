@@ -132,13 +132,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   data.beneficiaryId = beneficiary.id;
   data.beneficiaryStatus = beneficiaryStatus;
 
+  // §5: a request with a mapped cost centre goes to that department's
+  // budget owner first; one with none skips straight to FC Review
+  // (mirrors "owner_unmapped" — a request assigned to nobody never sits
+  // in a stage no one can act on).
+  const target = nextCostCentreId ? 'OWNER_APPROVAL' : 'FC_REVIEW';
+
   try {
     const updated = await transition({
       requestId: id,
-      to: 'FC_REVIEW',
+      to: target,
       actor,
       eventType: 'confirmed',
-      comment: 'Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request',
+      comment:
+        target === 'OWNER_APPROVAL'
+          ? 'Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request — a budget owner is mapped, so it goes to them first.'
+          : 'Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request',
       data,
       changedFields: Object.keys(changedFields).length ? changedFields : undefined,
     });

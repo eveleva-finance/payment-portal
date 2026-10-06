@@ -13,6 +13,11 @@ datasource db {
 enum RequestStatus {
   EXTRACTING            // PDF uploaded, text/fields being parsed
   AWAITING_CONFIRMATION // fields extracted, waiting for requester to review & confirm
+  // Phase 3 (§5 stage 1): confirmed with a mapped cost centre, waiting on
+  // that cost centre's budget owner. Skipped straight to FC_REVIEW when
+  // no cost centre was picked (mirrors §5's "owner_unmapped" — a request
+  // assigned to nobody never sits in a stage no one can act on).
+  OWNER_APPROVAL
   FC_REVIEW             // confirmed, waiting for Financial Controller check
   APPROVED               // approved — terminal (happy path)
   REJECTED                // rejected — terminal

@@ -165,6 +165,8 @@ export default function RequestDetail({
             <ReadOnlyFields request={request} />
           )}
 
+          {request.status === 'OWNER_APPROVAL' && <OwnerReviewPanel request={request} />}
+
           {request.status === 'FC_REVIEW' && <ReviewPanel request={request} />}
 
           {request.status === 'APPROVED' && (
@@ -418,6 +420,68 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
           title={needsVerification ? 'Verify the beneficiary above before approving' : undefined}
           onClick={() => act('approve')}
         >
+          {busy === 'approve' ? 'Approving…' : 'Approve'}
+        </button>
+        <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
+          {busy === 'return' ? 'Returning…' : 'Return for correction'}
+        </button>
+        <button className="danger" disabled={busy !== null} onClick={() => act('reject')}>
+          {busy === 'reject' ? 'Rejecting…' : 'Reject'}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function OwnerReviewPanel({ request }: { request: SerializedRequest }) {
+  const router = useRouter();
+  const [actor, setActor] = useState(request.costCentre?.ownerName ?? '');
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function act(action: 'approve' | 'reject' | 'return') {
+    setError(null);
+    if ((action === 'reject' || action === 'return') && !comment.trim()) {
+      setError('Enter a reason in the comment field');
+      return;
+    }
+    setBusy(action);
+    try {
+      const res = await fetch(`/api/requests/${request.id}/owner-review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, actor, comment }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Action failed');
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <h2>Budget owner approval</h2>
+      {error && <div className="error-banner">{error}</div>}
+      <p className="hint">
+        {request.costCentre
+          ? `Cost centre: ${request.costCentre.name}, owned by ${request.costCentre.ownerName}. Only they may act here.`
+          : 'This request has no cost centre on file.'}
+      </p>
+      <div className="field-row">
+        <label htmlFor="owner">Budget owner</label>
+        <input id="owner" type="text" value={actor} onChange={(e) => setActor(e.target.value)} />
+      </div>
+      <div className="field-row">
+        <label htmlFor="owner-comment">Comment (required for reject or return)</label>
+        <textarea id="owner-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
+      </div>
+      <div className="actions">
+        <button className="primary" disabled={busy !== null} onClick={() => act('approve')}>
           {busy === 'approve' ? 'Approving…' : 'Approve'}
         </button>
         <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
