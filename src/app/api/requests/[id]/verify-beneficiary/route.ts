@@ -4,7 +4,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { verifyBeneficiary, secondVerifyBeneficiary } from '@/lib/beneficiary';
 import { appendEvent } from '@/lib/statemachine';
-import { isVendorAdministrator, needsSecondVerifier, VENDOR_TWO_VERIFIER_THRESHOLD_USD } from '@/lib/roles';
+import { isVendorAdministrator, needsSecondVerifier } from '@/lib/roles';
+import { getConfigValue } from '@/lib/routingConfig';
 
 // Phase 2: the Vendor Administrator (§6a/§6b) verifying a new or changed
 // beneficiary record. Above `vendor_two_verifier_threshold_usd` this takes
@@ -53,7 +54,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   const beneficiary = request.beneficiary;
-  const requiresSecond = needsSecondVerifier(request.amount?.toString() ?? null);
+  const verifierThreshold = await getConfigValue<number>('vendor_two_verifier_threshold_usd');
+  const requiresSecond = needsSecondVerifier(request.amount?.toString() ?? null, verifierThreshold);
 
   if (!beneficiary.verified) {
     const updated = await verifyBeneficiary(beneficiary.id, actor);
@@ -73,7 +75,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (actor.toLowerCase() === beneficiary.verifiedBy?.toLowerCase()) {
     return NextResponse.json(
       {
-        error: `This request is at or above $${VENDOR_TWO_VERIFIER_THRESHOLD_USD.toLocaleString(
+        error: `This request is at or above $${verifierThreshold.toLocaleString(
           'en-US'
         )} — the second verifier must be a different Vendor Administrator than the first`,
       },

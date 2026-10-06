@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "prisma migrate deploy && npm run seed:bank-templates && npm run seed:cost-centres && next start",
+    "start": "prisma migrate deploy && npm run seed:bank-templates && npm run seed:cost-centres && npm run seed:routing-config && next start",
     "lint": "next lint",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
@@ -16,6 +16,7 @@
     "seed:invoices": "tsx scripts/generate-test-invoices.ts",
     "seed:bank-templates": "tsx scripts/seed-bank-export-templates.ts",
     "seed:cost-centres": "tsx scripts/seed-cost-centres.ts",
+    "seed:routing-config": "tsx scripts/seed-routing-config.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

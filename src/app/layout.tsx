@@ -53,6 +53,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </svg>
                 Cost Centres
               </Link>
+              <Link href="/routing-config" className="nav-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                  <path d="M4 7h10M17 7h3M4 17h3M10 17h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                  <circle cx="14" cy="7" r="2" stroke="currentColor" strokeWidth="1.8" />
+                  <circle cx="7" cy="17" r="2" stroke="currentColor" strokeWidth="1.8" />
+                </svg>
+                Thresholds
+              </Link>
               <span className="nav-item disabled" aria-disabled="true">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
                   <path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z" stroke="currentColor" strokeWidth="1.6" />

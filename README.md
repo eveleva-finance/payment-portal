@@ -11,14 +11,15 @@ This is a demo, not a full implementation of the design doc. It's deliberately s
 - **Phase 1 — included**: PDF upload, field extraction from the PDF's text layer (no OCR, no paid AI — just keyword heuristics in English/Ukrainian/Russian), a review-and-confirm screen, a simplified status chain `Extracting → Awaiting Confirmation → FC Review → Approved/Rejected`, an immutable event journal (written to the DB, with `UPDATE`/`DELETE` blocked by a Postgres trigger).
 - **Phase 2 — included**:
   - A beneficiary registry matched by vendor name, with the design doc's `beneficiary_status` concept (`NEW` / `MATCHED` / `MISMATCH`) shown on the review screen; bank-detail changes never edit a record in place — they supersede it with a new, unverified one.
-  - Approval is blocked for a `NEW` or `MISMATCH` beneficiary until it's verified by one of two named Vendor Administrators (`src/lib/roles.ts`), who must be independent of the request's requester and Financial Controller; at or above $10,000 (`VENDOR_TWO_VERIFIER_THRESHOLD_USD`) a second, different Vendor Administrator must independently verify the same record before approval.
+  - Approval is blocked for a `NEW` or `MISMATCH` beneficiary until it's verified by one of two named Vendor Administrators (`src/lib/roles.ts`), who must be independent of the request's requester and Financial Controller; at or above `vendor_two_verifier_threshold_usd` (seeded $10,000, editable at `/routing-config`) a second, different Vendor Administrator must independently verify the same record before approval.
   - **Segregation of duties (§6b)**: the Vendor Administrator and deputy are checked against a second, restricted-role name list at module load — the demo's stand-in for "must not also hold `payment_ops`, and must not be a budget owner or the CFO" (see `src/lib/roles.ts`).
   - **Payment means matrix (§3 `payment_means`)**: a currency → rail lookup (`src/lib/paymentMeans.ts`) resolves `wire` / `sepa` / `local` for USD/EUR/UAH/PLN/GBP; CAD is seeded **inactive**, and approval is hard-blocked for any currency with no active row — mirroring "no active `payment_means` row, no request through this entity."
   - **Structured purpose-of-payment codes (§11 item 6)**: required and validated at confirmation for UAH and PLN (`src/lib/purposeCodes.ts`), snapshotted onto the payment instruction.
   - **Bank export templates (§3 `bank_export_templates`)**: three reference rows (PrivatBank/UA, Chase/US, mBank/PL) seeded via `npm run seed:bank-templates` and browsable read-only at `/bank-export-templates` — config only, not wired to an actual export (that's Phase 4).
   - An immutable payment-instruction snapshot built on approval, with real checksum validation (IBAN's ISO 7064 MOD 97-10, the US ABA routing-number check digit, and a SWIFT/BIC format check).
 - **Phase 3 — started**: the budget-owner ↔ cost-centre mapping (§5), managed through the portal at `/cost-centres` rather than hardcoded — add a department and name its one budget owner. Seeded with two to start (`IT` / Avery Chen, `Legal` / Morgan Reyes); more are added through the UI as the real department list grows. A request can be linked to a cost centre at confirmation (optional, selected from a dropdown); if one is picked, the request now goes through a real **Owner Approval** stage — `Awaiting Confirmation → Owner Approval → FC Review → ...` — before reaching the FC, and only the named owner on that cost centre may approve/reject/return it. A request with no cost centre still skips straight to FC Review, same as before (mirrors §5's "owner_unmapped").
-- **Not included** (later phases per the design doc, see section 12): the CFO stage of the chain (release vs. approval, thresholds, `routing_config`), recurring-payment mandates, re-coding a request to a different cost centre, evidence upload for a new beneficiary, actually assembling and exporting a batch file to a bank, the Slack bot, Cloudflare Access authentication, the Google Sheet mirror.
+  - **Thresholds & `routing_config` (§3)**, managed at `/routing-config`: all 15 of the design doc's seeded keys (CFO thresholds and category lists, stage SLAs, mandate tolerance/duration, the vendor second-verifier threshold, the no-invoice cap, invoice reminders), editable only by the two named CEO/CFO stand-ins (`src/lib/roles.ts`'s `ROUTING_CONFIG_EDITORS`), with a mandatory reason and an append-only `config_versions` diff log. Every request now stamps `configVersionId` at confirmation, per §5's "a request keeps the configuration it started under." Only `vendor_two_verifier_threshold_usd` is actually read by anything yet (replacing what used to be a hardcoded constant) — the rest is the configuration surface itself, with no consumer until the CFO Decision stage, SLA/escalation, mandates and the no-invoice route are built.
+- **Not included** (later phases per the design doc, see section 12): the CFO stage of the chain itself (release vs. approval, reading the new `stage_triggers`), recurring-payment mandates, re-coding a request to a different cost centre, evidence upload for a new beneficiary, actually assembling and exporting a batch file to a bank, the Slack bot, Cloudflare Access authentication, the Google Sheet mirror.
 - For the demo, the "requester" and "Financial Controller" roles are just screens in one interface with no login; who uses them and how is set manually (a name field in each form). The Vendor Administrator and their deputy are the exception: they're a hardcoded, named pair (`Jordan Blake` / `Casey Lin` — see `src/lib/roles.ts`), and the verify-beneficiary API rejects any other name, mirroring the design doc's "one named person creates a payable bank account" control (§6b) — still without the deputy-activation workflow, evidence upload, or callback that the full design adds around it.
 
 ## Stack
@@ -40,18 +41,21 @@ payment-portal/
   src/lib/storage.ts            # S3 adapter (Supabase Storage) / local disk
   src/lib/beneficiary.ts        # Phase 2: vendor/bank-details matching against the registry
   src/lib/paymentInstruction.ts # Phase 2: payment instruction snapshot + checksum validation
-  src/lib/roles.ts              # Phase 2: named Vendor Administrator + deputy, second-verifier threshold, segregation of duties
+  src/lib/roles.ts              # Phase 2/3: named Vendor Administrator + deputy, segregation of duties, CEO/CFO routing_config editors
   src/lib/paymentMeans.ts       # Phase 2: currency -> rail matrix + the active/inactive gate
   src/lib/purposeCodes.ts       # Phase 2: structured purpose-of-payment codes for UAH/PLN
   src/app/bank-export-templates/page.tsx  # Phase 2: read-only bank_export_templates browser
   src/lib/costCentres.ts        # Phase 3: budget-owner <-> cost-centre mapping
   src/app/cost-centres/page.tsx # Phase 3: cost-centre register + add-a-department form
   src/app/api/requests/[id]/owner-review/route.ts  # Phase 3: Owner Approval stage actions
+  src/lib/routingConfig.ts      # Phase 3: routing_config key registry, CEO/CFO edit + versioning
+  src/app/routing-config/page.tsx  # Phase 3: thresholds/routing_config admin screen
   src/app/                      # Next.js pages and API routes
   src/components/               # client components (upload form, request screen)
   scripts/generate-test-invoices.ts       # test PDF invoice generator
   scripts/seed-bank-export-templates.ts   # seeds the bank_export_templates reference rows
   scripts/seed-cost-centres.ts            # seeds the first two cost centres (IT, Legal)
+  scripts/seed-routing-config.ts          # seeds routing_config's 15 keys + the initial config_versions row
   test-invoices/                # 6 ready-made test invoices
   assets/fonts/NotoSans.ttf     # font with Cyrillic support for the invoice generator (SIL OFL, free license)
 ```
@@ -139,7 +143,7 @@ Three more §3/§11 config pieces, demonstrated without a full admin UI:
 - **Purpose codes (`src/lib/purposeCodes.ts`)** — a structured purpose-of-payment code list, required only for UAH and PLN. The confirm screen shows a dropdown exactly when the currency needs one; the API rejects confirmation without a valid code.
 - **Bank export templates (the `BankExportTemplate` model in `prisma/schema.prisma` + `scripts/seed-bank-export-templates.ts`)** — three reference rows (PrivatBank/UA, Chase/US, mBank/PL), each with an ordered column spec, delimiter, date format and decimal separator. Browse them read-only at `/bank-export-templates` (linked from the sidebar as "Export Templates"). Seeded by `npm run seed:bank-templates` (also run automatically by `npm run start`). These rows are config only — nothing in this demo assembles or exports an actual batch file; that's Phase 4.
 
-All three are name-based, hardcoded seeds rather than editable config screens — the full design's CEO/CFO-editable `routing_config` and a real payer-entity model are out of scope for this demo. The cost-centre register below is the one exception: it's editable through the portal, not hardcoded.
+All three are name-based, hardcoded seeds rather than editable config screens — a real payer-entity model is out of scope for this demo. The cost-centre register and the thresholds/`routing_config` screen below are the two exceptions: both are editable through the portal, not hardcoded.
 
 ## Cost centres (Phase 3, started)
 
@@ -150,7 +154,17 @@ The first piece of §5's approval chain: **which named person owns which cost ce
 - The same §6b segregation-of-duties rule from the beneficiary registry applies here too, the other way round: a Vendor Administrator (`Jordan Blake` / `Casey Lin`) can't also be named as a budget owner — adding one as an owner is rejected.
 - **Linking a request**: the confirm screen has an optional "Cost centre" dropdown (only active cost centres are offered); once set, it's shown on the request going forward and recorded in the journal as a readable name, not a raw ID.
 - **Owner Approval stage**: picking a cost centre at confirmation sends the request to a new `Owner Approval` status instead of straight to `FC Review`. Only the named owner on that cost centre may act — approve (→ `FC Review`), reject (→ `Rejected`, reason required), or return for correction (→ `Awaiting Confirmation`, reason required). Try typing a different name into the "Budget owner" field on an `Owner Approval` request to see it rejected with `Only <owner>, the budget owner for <department>, may act on this request`.
-- **What this isn't yet**: no delegate/deputy concept (only the exact named owner can act — compare to the Vendor Administrator's single hardcoded deputy), no re-coding a request to a different cost centre from FC Review, and still no CFO stage or thresholds. Those are later slices of Phase 3.
+- **What this isn't yet**: no delegate/deputy concept (only the exact named owner can act — compare to the Vendor Administrator's single hardcoded deputy), no re-coding a request to a different cost centre from FC Review, and still no CFO stage. Those are later slices of Phase 3.
+
+## Thresholds & routing_config (Phase 3)
+
+§3's `routing_config` — "the threshold table, editable by the CEO and the CFO and by nobody else" — as a portal screen at `/routing-config` (linked from the sidebar as "Thresholds"), backed by `src/lib/routingConfig.ts`.
+
+- **All 15 seeded keys** from the design doc's table: the two CFO stage-3 thresholds and two cost-centre category lists, four stage SLAs plus the blocker-urgency override, mandate default tolerance/max duration, the vendor second-verifier threshold, the no-invoice route cap, and the invoice reminder/auto-cancel settings.
+- **Editable only by the two named CEO/CFO stand-ins** (`Dana Whitfield` / `Sam Osei` — see `ROUTING_CONFIG_EDITORS` in `src/lib/roles.ts`); any other name is rejected, mirroring the Vendor Administrator and cost-centre-owner pattern elsewhere in this demo.
+- **A reason is mandatory** on every edit, and every committed change writes one new, append-only `config_versions` row (`UPDATE`/`DELETE` blocked by a Postgres trigger, same as the event journal) with the before/after diff for just the keys that changed — shown as a history list on the same screen.
+- **Requests snapshot the version they were confirmed under**: `PaymentRequest.configVersionId` is stamped at confirmation, so a threshold raised later never retroactively changes which config an in-flight request was routed under (§5).
+- **What actually reads these values today**: only `vendor_two_verifier_threshold_usd`, which replaces what used to be a hardcoded constant in `src/lib/roles.ts` — try lowering it below a pending request's amount at `/routing-config` and re-check that request's beneficiary-verification gate. Every other key is the configuration surface only; nothing consumes it yet, since the CFO Decision stage, SLA/escalation, mandates and the no-invoice route are all later Phase 3 work. The design doc's per-payer-entity/per-cost-centre overrides (`scope`/`scope_id`, most-specific-wins) aren't modeled either — every row here is global.
 
 ## Setting up Supabase (Postgres + Storage as plain Postgres/S3)
 
@@ -208,4 +222,5 @@ npx prisma studio            # browse/edit the DB data in a browser
 npm run seed:invoices        # (re)generate the 6 test PDF invoices
 npm run seed:bank-templates  # (re)seed the bank_export_templates reference rows
 npm run seed:cost-centres    # (re)seed the first two cost centres (IT, Legal)
+npm run seed:routing-config  # (re)seed routing_config's 15 keys + the initial config_versions row
 ```

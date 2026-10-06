@@ -4,7 +4,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { transition, appendEvent, TransitionError } from '@/lib/statemachine';
 import { buildPaymentInstruction } from '@/lib/paymentInstruction';
-import { needsSecondVerifier, VENDOR_TWO_VERIFIER_THRESHOLD_USD } from '@/lib/roles';
+import { needsSecondVerifier } from '@/lib/roles';
+import { getConfigValue } from '@/lib/routingConfig';
 import { resolvePaymentMeans } from '@/lib/paymentMeans';
 import type { RequestStatus } from '@prisma/client';
 
@@ -75,10 +76,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         { status: 409 }
       );
     }
-    if (needsSecondVerifier(current.amount?.toString() ?? null) && !current.beneficiary.secondVerifiedBy) {
+    const verifierThreshold = await getConfigValue<number>('vendor_two_verifier_threshold_usd');
+    if (needsSecondVerifier(current.amount?.toString() ?? null, verifierThreshold) && !current.beneficiary.secondVerifiedBy) {
       return NextResponse.json(
         {
-          error: `This request is at or above $${VENDOR_TWO_VERIFIER_THRESHOLD_USD.toLocaleString(
+          error: `This request is at or above $${verifierThreshold.toLocaleString(
             'en-US'
           )} — a second Vendor Administrator must independently verify the beneficiary before approval`,
         },

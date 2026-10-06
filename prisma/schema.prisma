@@ -93,6 +93,14 @@ model PaymentRequest {
   costCentreId String?
   costCentre   CostCentre? @relation(fields: [costCentreId], references: [id])
 
+  // §5: "a request keeps the configuration it started under" — stamped at
+  // confirmation (see confirm/route.ts) from whatever routing_config row
+  // was current at that moment, so a threshold raised later never pulls an
+  // in-flight request into a different routing decision it already had.
+  // Null for requests confirmed before this column existed.
+  configVersionId Int?
+  configVersion   ConfigVersion? @relation(fields: [configVersionId], references: [id])
+
   paymentInstruction PaymentInstruction?
 
   createdAt DateTime @default(now())
@@ -255,4 +263,37 @@ model CostCentre {
   requests PaymentRequest[]
 
   @@map("cost_centres")
+}
+
+// Phase 3 (demo slice): §3's routing_config — "the threshold table, editable
+// by the CEO and the CFO and by nobody else." One row per key; see
+// src/lib/routingConfig.ts for the seeded key list, their types, and the
+// CEO/CFO allowlist. The full design also scopes a row to a payer entity or
+// a cost centre with most-specific-wins resolution (its `scope`/`scope_id`
+// columns) — this demo has no feature yet that needs an override narrower
+// than global, so every row here is implicitly global; add those columns
+// when one does.
+model RoutingConfig {
+  key       String   @id
+  value     Json
+  updatedBy String
+  updatedAt DateTime @updatedAt
+
+  @@map("routing_config")
+}
+
+// §3's config_versions: one row per committed change set, append-only (see
+// migration.sql for the trigger, mirroring request_events). `diff` holds
+// `{ <key>: { from, to }, ... }` for just the keys that changed. The first
+// row (id 1) is the initial seed, written by scripts/seed-routing-config.ts.
+model ConfigVersion {
+  id        Int      @id @default(autoincrement())
+  changedBy String
+  changedAt DateTime @default(now())
+  reason    String
+  diff      Json
+
+  requests PaymentRequest[]
+
+  @@map("config_versions")
 }

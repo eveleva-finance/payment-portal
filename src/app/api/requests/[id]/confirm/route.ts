@@ -116,6 +116,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     changedFields.costCentre = { from: label(prevCostCentre), to: label(nextCostCentre) };
   }
 
+  // §5: "a request keeps the configuration it started under" — stamped
+  // here so a threshold the CEO/CFO raises later never pulls this request
+  // into a different routing decision than the one it was confirmed under.
+  const latestConfigVersion = await prisma.configVersion.findFirst({ orderBy: { id: 'desc' } });
+  data.configVersionId = latestConfigVersion?.id ?? null;
+
   const actor = asNullableString(body.actor) || current.requesterName;
 
   // Phase 2: match the confirmed vendor + bank fields against the

@@ -19,16 +19,17 @@ export function isVendorAdministrator(name: string): boolean {
   return VENDOR_ADMINISTRATORS.some((a) => a.name.toLowerCase() === n);
 }
 
-// §6a: "a second verifier and a callback" above this amount. The design doc
-// computes this against `amount_usd`; this demo has no FX conversion (an
-// open question in the design doc itself, see §12 item 15), so it's applied
-// to the request's amount as entered, regardless of currency.
-export const VENDOR_TWO_VERIFIER_THRESHOLD_USD = 10000;
-
-export function needsSecondVerifier(amount: string | null | undefined): boolean {
+// §6a: "a second verifier and a callback" above this amount. The threshold
+// itself now lives in routing_config (`vendor_two_verifier_threshold_usd` —
+// see src/lib/routingConfig.ts), editable by the CEO/CFO instead of
+// hardcoded here. The design doc computes this against `amount_usd`; this
+// demo has no FX conversion (an open question in the design doc itself, see
+// §12 item 15), so it's applied to the request's amount as entered,
+// regardless of currency.
+export function needsSecondVerifier(amount: string | null | undefined, thresholdUsd: number): boolean {
   if (!amount) return false;
   const n = Number.parseFloat(amount);
-  return !Number.isNaN(n) && n >= VENDOR_TWO_VERIFIER_THRESHOLD_USD;
+  return !Number.isNaN(n) && n >= thresholdUsd;
 }
 
 // §6b segregation of duties: "The Vendor Administrator must not also hold
@@ -42,6 +43,17 @@ export function needsSecondVerifier(amount: string | null | undefined): boolean 
 // real deployment enforces this as a DB constraint or an application
 // check at role-assignment time, not an import-time assertion.
 export const RESTRICTED_ROLE_HOLDERS = ['Avery Chen', 'Morgan Reyes']; // payment_ops / budget owner / CFO, demo seed
+
+// §3's routing_config: "editable by the CEO and the CFO and by nobody
+// else." Same hardcoded-named-person stand-in as VENDOR_ADMINISTRATORS and
+// the cost-centre budget owners above — this demo has no real role/auth
+// system to check a CEO/CFO assignment against instead.
+export const ROUTING_CONFIG_EDITORS = ['Dana Whitfield', 'Sam Osei']; // CEO, CFO
+
+export function isRoutingConfigEditor(name: string): boolean {
+  const n = name.trim().toLowerCase();
+  return ROUTING_CONFIG_EDITORS.some((e) => e.toLowerCase() === n);
+}
 
 function assertSegregationOfDuties(): void {
   const conflicts = VENDOR_ADMINISTRATORS.filter((a) =>

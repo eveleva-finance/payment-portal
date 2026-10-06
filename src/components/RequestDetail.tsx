@@ -14,7 +14,7 @@ import {
   confidenceClass,
   confidenceLabel,
 } from '@/lib/labels';
-import { VENDOR_ADMINISTRATORS, needsSecondVerifier, VENDOR_TWO_VERIFIER_THRESHOLD_USD } from '@/lib/roles';
+import { VENDOR_ADMINISTRATORS, needsSecondVerifier } from '@/lib/roles';
 import { requiresPurposeCode, PURPOSE_CODES_BY_CURRENCY } from '@/lib/purposeCodes';
 
 export interface SerializedEvent {
@@ -124,9 +124,11 @@ export interface SerializedCostCentre {
 export default function RequestDetail({
   request,
   costCentres,
+  vendorTwoVerifierThresholdUsd,
 }: {
   request: SerializedRequest;
   costCentres: SerializedCostCentre[];
+  vendorTwoVerifierThresholdUsd: number;
 }) {
   return (
     <>
@@ -167,7 +169,9 @@ export default function RequestDetail({
 
           {request.status === 'OWNER_APPROVAL' && <OwnerReviewPanel request={request} />}
 
-          {request.status === 'FC_REVIEW' && <ReviewPanel request={request} />}
+          {request.status === 'FC_REVIEW' && (
+            <ReviewPanel request={request} vendorTwoVerifierThresholdUsd={vendorTwoVerifierThresholdUsd} />
+          )}
 
           {request.status === 'APPROVED' && (
             <section className="panel">
@@ -177,7 +181,12 @@ export default function RequestDetail({
                 the design doc — this demo stops at building and validating it.
               </p>
               {request.beneficiaryStatus && (
-                <BeneficiaryBanner status={request.beneficiaryStatus} beneficiary={request.beneficiary} amount={request.amount} />
+                <BeneficiaryBanner
+                  status={request.beneficiaryStatus}
+                  beneficiary={request.beneficiary}
+                  amount={request.amount}
+                  thresholdUsd={vendorTwoVerifierThresholdUsd}
+                />
               )}
               {request.paymentInstruction && <PaymentInstructionSummary instruction={request.paymentInstruction} />}
             </section>
@@ -355,7 +364,13 @@ function ReadOnlyFields({ request }: { request: SerializedRequest }) {
   );
 }
 
-function ReviewPanel({ request }: { request: SerializedRequest }) {
+function ReviewPanel({
+  request,
+  vendorTwoVerifierThresholdUsd,
+}: {
+  request: SerializedRequest;
+  vendorTwoVerifierThresholdUsd: number;
+}) {
   const router = useRouter();
   const [actor, setActor] = useState(request.fcName);
   const [comment, setComment] = useState('');
@@ -367,7 +382,7 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
   const needsSecondVerification =
     isNewOrChanged &&
     !!request.beneficiary?.verified &&
-    needsSecondVerifier(request.amount) &&
+    needsSecondVerifier(request.amount, vendorTwoVerifierThresholdUsd) &&
     !request.beneficiary?.secondVerifiedBy;
   const needsVerification = needsFirstVerification || needsSecondVerification;
 
@@ -399,7 +414,12 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
       <h2>Financial Controller review</h2>
       {error && <div className="error-banner">{error}</div>}
       {request.beneficiaryStatus && (
-        <BeneficiaryBanner status={request.beneficiaryStatus} beneficiary={request.beneficiary} amount={request.amount} />
+        <BeneficiaryBanner
+          status={request.beneficiaryStatus}
+          beneficiary={request.beneficiary}
+          amount={request.amount}
+          thresholdUsd={vendorTwoVerifierThresholdUsd}
+        />
       )}
       {needsFirstVerification && <VerifyBeneficiaryAction requestId={request.id} step="first" />}
       {needsSecondVerification && (
@@ -499,13 +519,15 @@ function BeneficiaryBanner({
   status,
   beneficiary,
   amount,
+  thresholdUsd,
 }: {
   status: BeneficiaryStatus;
   beneficiary: SerializedRequest['beneficiary'];
   amount?: string | null;
+  thresholdUsd: number;
 }) {
   const noticeClass = status === 'MATCHED' ? 'notice-good' : status === 'MISMATCH' ? 'notice-bad' : 'notice-warn';
-  const secondRequired = needsSecondVerifier(amount);
+  const secondRequired = needsSecondVerifier(amount, thresholdUsd);
   return (
     <div className={`notice ${noticeClass}`}>
       <strong>Beneficiary:</strong> {BENEFICIARY_STATUS_LABELS[status]}
@@ -518,7 +540,7 @@ function BeneficiaryBanner({
         <p>
           {beneficiary.secondVerifiedBy
             ? `Second-verified by ${beneficiary.secondVerifiedBy} on ${formatDateTime(beneficiary.secondVerifiedAt)}.`
-            : `This request is at or above $${VENDOR_TWO_VERIFIER_THRESHOLD_USD.toLocaleString('en-US')} — a second, independent Vendor Administrator must also verify before approval.`}
+            : `This request is at or above $${thresholdUsd.toLocaleString('en-US')} — a second, independent Vendor Administrator must also verify before approval.`}
         </p>
       )}
     </div>

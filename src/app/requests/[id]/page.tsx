@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/db';
+import { getConfigValue } from '@/lib/routingConfig';
 import RequestDetail, {
   type SerializedRequest,
   type SerializedEvent,
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function RequestPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [request, activeCostCentres] = await Promise.all([
+  const [request, activeCostCentres, vendorTwoVerifierThresholdUsd] = await Promise.all([
     prisma.paymentRequest.findUnique({
       where: { id },
       include: {
@@ -21,6 +22,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
       },
     }),
     prisma.costCentre.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
+    getConfigValue<number>('vendor_two_verifier_threshold_usd'),
   ]);
   if (!request) notFound();
 
@@ -101,5 +103,11 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     events,
   };
 
-  return <RequestDetail request={serialized} costCentres={costCentres} />;
+  return (
+    <RequestDetail
+      request={serialized}
+      costCentres={costCentres}
+      vendorTwoVerifierThresholdUsd={vendorTwoVerifierThresholdUsd}
+    />
+  );
 }
