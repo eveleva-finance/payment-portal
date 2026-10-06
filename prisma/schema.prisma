@@ -53,6 +53,37 @@ enum ValidationStatus {
   NOT_CHECKED // no rail-specific check exists for this record (e.g. neither IBAN nor local code present)
 }
 
+// §5 "Mandate matching": set at confirmation (this demo matches at confirm,
+// not extraction — see src/lib/mandateMatch.ts). NONE when no mandate
+// candidate exists at all; MATCHED skips Owner Approval, using the
+// mandate's own coding; DEVIATED takes the ordinary chain but forces a CFO
+// approval trigger (see src/lib/cfoTrigger.ts).
+enum MandateState {
+  NONE
+  MATCHED
+  DEVIATED
+}
+
+enum MandatePeriodicity {
+  MONTHLY
+  QUARTERLY
+  SEMIANNUAL
+  ANNUAL
+  // no one_off_schedule — that needs its own instalment table
+  // (mandate_instalments in the full design), out of scope for this slice.
+}
+
+enum MandateStatus {
+  ACTIVE
+  SUSPENDED
+  // no EXPIRED/SUPERSEDED — see the Mandate model's own comment.
+}
+
+enum MandateDrawOutcome {
+  WITHIN_TOLERANCE
+  DEVIATED
+}
+
 model PaymentRequest {
   id       String @id @default(uuid())
   number   Int    @unique @default(autoincrement())
@@ -113,6 +144,16 @@ model PaymentRequest {
   cfoMode           CfoMode?
   cfoTriggerReasons Json?
 
+  // §5 "Mandate matching": set at confirmation. mandateId is the candidate
+  // the matcher found (set for both MATCHED and DEVIATED, null for NONE) —
+  // a separate, earlier reference than the mandateDraw actually claimed on
+  // approval (see MandateDraw below).
+  mandateId          String?
+  mandate            Mandate?      @relation(fields: [mandateId], references: [id])
+  mandateState       MandateState?
+  mandateVariancePct Decimal?      @db.Decimal(6, 2)
+  mandateDraw        MandateDraw?
+
   // §5: "a request keeps the configuration it started under" — stamped at
   // confirmation (see confirm/route.ts) from whatever routing_config row
   // was current at that moment, so a threshold raised later never pulls an
@@ -172,6 +213,7 @@ model Beneficiary {
   updatedAt DateTime @updatedAt
 
   requests PaymentRequest[]
+  mandates Mandate[]
 
   @@index([vendorKey, active])
   @@map("beneficiaries")
@@ -281,6 +323,7 @@ model CostCentre {
   createdAt DateTime @default(now())
 
   requests PaymentRequest[]
+  mandates Mandate[]
 
   @@map("cost_centres")
 }
@@ -316,4 +359,90 @@ model ConfigVersion {
   requests PaymentRequest[]
 
   @@map("config_versions")
+}
+
+// §5 "Mandate matching" / §3's payment_mandates: a CFO + budget-owner
+// pre-approval standing over many payments — "the question 'may this
+// payment go through without review' is answered by a decision the CFO
+// actually made, not a pattern inferred from history." This slice covers
+// creation (both signatures required up front, not the full
+// draft-then-sign workflow the design describes), matching, and claiming a
+// draw; it does not cover:
+//  - `one_off_schedule` periodicity / mandate_instalments (its own table)
+//  - supersession (re-approving a deviation creates a new mandate row that
+//    replaces this one) — this demo only supports suspend/reactivate
+//  - a nightly expiry job — validTo is checked live at match time instead,
+//    so there's no separate EXPIRED status to maintain
+//  - cascading suspension when the beneficiary it points to is superseded
+// Uniqueness ("at most one active mandate per contractor+currency with
+// overlapping validity") is enforced in src/lib/mandates.ts at creation
+// time, not as a DB constraint — Postgres can't express an overlapping-date
+// exclusion without the btree_gist extension, which isn't worth adding for
+// a demo.
+model Mandate {
+  id     String @id @default(uuid())
+  name   String // e.g. "Kyiv office rent — 2026"
+
+  beneficiaryId String
+  beneficiary   Beneficiary @relation(fields: [beneficiaryId], references: [id])
+  currency      String // exact match required
+
+  amount       Decimal @db.Decimal(18, 2) // the approved amount
+  tolerancePct Decimal @db.Decimal(5, 2) // applied to `amount`, never to the last draw
+
+  periodicity       MandatePeriodicity
+  maxDrawsPerPeriod Int                @default(1)
+
+  // Fixed at approval — a mandate draw copies this onto the request and
+  // skips Owner Approval entirely (the mandate already carries that signature).
+  costCentreId String
+  costCentre   CostCentre @relation(fields: [costCentreId], references: [id])
+
+  validFrom DateTime @db.Date
+  validTo   DateTime @db.Date // mandatory — a mandate without an end date is a standing instruction nobody revisits
+
+  ownerApprovedBy String
+  ownerApprovedAt DateTime
+  cfoApprovedBy   String
+  cfoApprovedAt   DateTime
+  // the contract or schedule the approval rests on, described in free text
+  // rather than an uploaded document — this demo has no evidence-upload
+  // flow anywhere yet (see the beneficiary registry's own disclosed gap).
+  approvalEvidence String
+
+  status MandateStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+
+  matchedRequests PaymentRequest[]
+  draws           MandateDraw[]
+
+  @@map("mandates")
+}
+
+// §3's mandate_draws: one row per request actually claimed against a
+// mandate's period, written at the moment the request reaches Approved
+// (not at match time) — "this is what stops the same month being paid
+// twice." The (mandateId, periodKey, drawSeq) uniqueness plus the
+// drawSeq <= maxDrawsPerPeriod check are both enforced at the database
+// level (see migration.sql) since the cap lives on a different row than
+// the one being inserted — a plain Prisma @@unique can't express that, and
+// per CLAUDE.md raw SQL is fine where the query builder genuinely can't.
+model MandateDraw {
+  id        String  @id @default(uuid())
+  mandateId String
+  mandate   Mandate @relation(fields: [mandateId], references: [id])
+
+  requestId String         @unique
+  request   PaymentRequest @relation(fields: [requestId], references: [id])
+
+  periodKey   String // e.g. "2026-M09", "2026-Q3" — calendar-anchored, not valid_from-anchored (see src/lib/mandateMatch.ts)
+  drawSeq     Int
+  amount      Decimal             @db.Decimal(18, 2)
+  variancePct Decimal             @db.Decimal(6, 2)
+  outcome     MandateDrawOutcome
+  claimedAt   DateTime            @default(now())
+
+  @@unique([mandateId, periodKey, drawSeq])
+  @@map("mandate_draws")
 }

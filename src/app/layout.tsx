@@ -61,6 +61,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </svg>
                 Thresholds
               </Link>
+              <Link href="/mandates" className="nav-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                  <path d="M4 12h16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                  <path d="M8 6l-4 6 4 6M16 6l4 6-4 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                Mandates
+              </Link>
               <span className="nav-item disabled" aria-disabled="true">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
                   <path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z" stroke="currentColor" strokeWidth="1.6" />

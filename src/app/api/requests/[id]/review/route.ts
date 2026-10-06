@@ -107,6 +107,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         costCentreName: current.costCentre?.name ?? null,
         beneficiaryStatus: current.beneficiaryStatus,
         amount: current.amount?.toString() ?? null,
+        mandateState: current.mandateState,
+        mandateVariancePct: current.mandateVariancePct ? Number(current.mandateVariancePct) : null,
       });
       if (cfoTrigger.mode) {
         target = 'CFO_DECISION';
@@ -144,6 +146,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           vendorBankName: updated.vendorBankName,
           vendorBankAddress: updated.vendorBankAddress,
           purposeCode: updated.purposeCode,
+          mandateId: updated.mandateId,
+          mandateState: updated.mandateState,
+          mandateVariancePct: updated.mandateVariancePct ? Number(updated.mandateVariancePct) : null,
         },
         { rail: paymentMeans.rail, label: paymentMeans.label }
       );

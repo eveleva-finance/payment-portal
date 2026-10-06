@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { RequestStatus, BeneficiaryStatus, ValidationStatus, CfoMode } from '@prisma/client';
+import type { RequestStatus, BeneficiaryStatus, ValidationStatus, CfoMode, MandateState } from '@prisma/client';
 import {
   STATUS_LABELS,
   BENEFICIARY_STATUS_LABELS,
@@ -55,6 +55,9 @@ export interface SerializedRequest {
   costCentre: { id: string; name: string; ownerName: string } | null;
   cfoMode: CfoMode | null;
   cfoTriggerReasons: string[] | null;
+  mandateState: MandateState | null;
+  mandateVariancePct: string | null;
+  mandate: { id: string; name: string } | null;
   extractionConfidence: Record<string, number> | null;
   requesterName: string;
   fcName: string;
@@ -362,6 +365,20 @@ function ReadOnlyFields({ request }: { request: SerializedRequest }) {
             <th>Cost centre</th>
             <td>{request.costCentre ? `${request.costCentre.name} (${request.costCentre.ownerName})` : '—'}</td>
           </tr>
+          {request.mandateState && request.mandateState !== 'NONE' && (
+            <tr>
+              <th>Mandate</th>
+              <td>
+                {request.mandate?.name ?? '—'} —{' '}
+                {request.mandateState === 'MATCHED' ? (
+                  <span style={{ color: 'var(--green)' }}>matched</span>
+                ) : (
+                  <span style={{ color: 'var(--amber)' }}>deviated</span>
+                )}
+                {request.mandateVariancePct !== null && ` (variance ${Number(request.mandateVariancePct) >= 0 ? '+' : ''}${request.mandateVariancePct}%)`}
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
     </section>

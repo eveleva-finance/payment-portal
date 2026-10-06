@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { transition, appendEvent, TransitionError } from '@/lib/statemachine';
 import { matchBeneficiary } from '@/lib/beneficiary';
+import { matchMandate } from '@/lib/mandateMatch';
 import { requiresPurposeCode, isValidPurposeCode } from '@/lib/purposeCodes';
 
 const EDITABLE_TEXT_FIELDS = [
@@ -138,11 +139,41 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   data.beneficiaryId = beneficiary.id;
   data.beneficiaryStatus = beneficiaryStatus;
 
+  // §5 "Mandate matching": run against the just-resolved beneficiary. A
+  // MATCHED draw's coding (cost centre) overrides whatever the requester
+  // picked — "extraction's guesses are discarded for a mandated request;
+  // the mandate's values are the approved ones" — and skips Owner Approval
+  // entirely, since the mandate already carries that signature.
+  const mandateMatch = await matchMandate({
+    beneficiaryId: beneficiary.id,
+    currency,
+    amount: amountRaw,
+    refDate: (data.invoiceDate as Date | null) ?? new Date(),
+  });
+  data.mandateId = mandateMatch.mandateId;
+  data.mandateState = mandateMatch.mandateState;
+  data.mandateVariancePct = mandateMatch.variancePct;
+
+  let effectiveCostCentreId = nextCostCentreId;
+  if (mandateMatch.mandateState === 'MATCHED' && mandateMatch.costCentre) {
+    effectiveCostCentreId = mandateMatch.costCentre.id;
+    data.costCentreId = effectiveCostCentreId;
+    if (effectiveCostCentreId !== current.costCentreId) {
+      changedFields.costCentre = {
+        from: changedFields.costCentre?.from ?? null,
+        to: `${mandateMatch.costCentre.name} (${mandateMatch.costCentre.ownerName}) — via mandate "${mandateMatch.mandateName}"`,
+      };
+    } else {
+      delete changedFields.costCentre;
+    }
+  }
+
   // §5: a request with a mapped cost centre goes to that department's
   // budget owner first; one with none skips straight to FC Review
   // (mirrors "owner_unmapped" — a request assigned to nobody never sits
-  // in a stage no one can act on).
-  const target = nextCostCentreId ? 'OWNER_APPROVAL' : 'FC_REVIEW';
+  // in a stage no one can act on). A matched mandate draw always skips
+  // the owner — "the mandate already carries this signature."
+  const target = mandateMatch.mandateState === 'MATCHED' ? 'FC_REVIEW' : effectiveCostCentreId ? 'OWNER_APPROVAL' : 'FC_REVIEW';
 
   try {
     const updated = await transition({
@@ -151,9 +182,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       actor,
       eventType: 'confirmed',
       comment:
-        target === 'OWNER_APPROVAL'
-          ? 'Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request — a budget owner is mapped, so it goes to them first.'
-          : 'Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request',
+        mandateMatch.mandateState === 'MATCHED'
+          ? `Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request — matched against mandate "${mandateMatch.mandateName}", so it skips the owner and goes straight to FC Review.`
+          : target === 'OWNER_APPROVAL'
+            ? 'Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request — a budget owner is mapped, so it goes to them first.'
+            : 'Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request',
       data,
       changedFields: Object.keys(changedFields).length ? changedFields : undefined,
     });

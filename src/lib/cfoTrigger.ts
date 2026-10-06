@@ -1,24 +1,26 @@
 // §5 stage 3 ("Stage 3 triggers"): "stage_triggers is a small table read at
 // the end of FC Review ... the lowest-ordered matching approval row wins;
 // otherwise any matching release row applies, and approval always
-// supersedes release." This demo has no stage_triggers table — five of its
+// supersedes release." This demo has no stage_triggers table — four of its
 // nine seeded rows depend on features that don't exist here at all (no
-// invoice route, a budgeted_declared field, mandates, and "no mapped budget
-// owner" can't occur since every CostCentre in this demo always has an
-// owner) — so only the rows whose data genuinely exists are evaluated,
-// hardcoded here rather than as editable config rows. This matches the
-// design doc's own observation that "Finance maintains values; nobody
-// maintains rules" — the threshold and category-list *values* are still
-// fully editable through routing_config (src/lib/routingConfig.ts); which
-// signals exist and what mode they mean are not.
+// invoice route, a budgeted_declared field, and "no mapped budget owner"
+// can't occur since every CostCentre in this demo always has an owner) —
+// so only the rows whose data genuinely exists are evaluated, hardcoded
+// here rather than as editable config rows. This matches the design doc's
+// own observation that "Finance maintains values; nobody maintains rules"
+// — the threshold and category-list *values* are still fully editable
+// through routing_config (src/lib/routingConfig.ts); which signals exist
+// and what mode they mean are not.
 
 import { getConfigValue } from './routingConfig';
-import type { CfoMode } from '@prisma/client';
+import type { CfoMode, MandateState } from '@prisma/client';
 
 export interface CfoTriggerInput {
   costCentreName: string | null;
   beneficiaryStatus: 'NEW' | 'MATCHED' | 'MISMATCH' | null;
   amount: string | null; // this demo has no FX conversion — see roles.ts's own disclosed simplification
+  mandateState: MandateState | null;
+  mandateVariancePct: number | null;
 }
 
 export interface CfoTriggerResult {
@@ -42,6 +44,13 @@ export async function evaluateCfoTrigger(input: CfoTriggerInput): Promise<CfoTri
   }
   if (input.beneficiaryStatus === 'MISMATCH') {
     approvalReasons.push("Beneficiary bank details changed since this vendor's last known record");
+  }
+  if (input.mandateState === 'DEVIATED') {
+    const variance =
+      input.mandateVariancePct !== null
+        ? ` (variance ${input.mandateVariancePct >= 0 ? '+' : ''}${input.mandateVariancePct.toFixed(1)}%)`
+        : '';
+    approvalReasons.push(`Mandate deviation${variance}`);
   }
   if (approvalThreshold !== null && amount !== null && amount >= approvalThreshold) {
     approvalReasons.push(`Amount is at or above the CFO approval threshold ($${approvalThreshold.toLocaleString('en-US')})`);
