@@ -51,6 +51,8 @@ export interface SerializedRequest {
   currency: string | null;
   description: string | null;
   purposeCode: string | null;
+  costCentreId: string | null;
+  costCentre: { id: string; name: string; ownerName: string } | null;
   extractionConfidence: Record<string, number> | null;
   requesterName: string;
   fcName: string;
@@ -113,7 +115,19 @@ const FIELD_META: Array<{ key: FieldKey; label: string; type: 'text' | 'date' | 
   { key: 'description', label: 'Payment purpose', type: 'textarea', wide: true },
 ];
 
-export default function RequestDetail({ request }: { request: SerializedRequest }) {
+export interface SerializedCostCentre {
+  id: string;
+  name: string;
+  ownerName: string;
+}
+
+export default function RequestDetail({
+  request,
+  costCentres,
+}: {
+  request: SerializedRequest;
+  costCentres: SerializedCostCentre[];
+}) {
   return (
     <>
       <h1>
@@ -143,7 +157,9 @@ export default function RequestDetail({ request }: { request: SerializedRequest 
             </section>
           )}
 
-          {request.status === 'AWAITING_CONFIRMATION' && <ConfirmPanel request={request} />}
+          {request.status === 'AWAITING_CONFIRMATION' && (
+            <ConfirmPanel request={request} costCentres={costCentres} />
+          )}
 
           {request.status !== 'EXTRACTING' && request.status !== 'AWAITING_CONFIRMATION' && (
             <ReadOnlyFields request={request} />
@@ -182,13 +198,20 @@ export default function RequestDetail({ request }: { request: SerializedRequest 
   );
 }
 
-function ConfirmPanel({ request }: { request: SerializedRequest }) {
+function ConfirmPanel({
+  request,
+  costCentres,
+}: {
+  request: SerializedRequest;
+  costCentres: SerializedCostCentre[];
+}) {
   const router = useRouter();
   const [values, setValues] = useState<Record<FieldKey, string>>(
     Object.fromEntries(FIELD_META.map((f) => [f.key, request[f.key] ?? ''])) as Record<FieldKey, string>
   );
   const [actor, setActor] = useState(request.requesterName);
   const [purposeCode, setPurposeCode] = useState(request.purposeCode ?? '');
+  const [costCentreId, setCostCentreId] = useState(request.costCentreId ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -206,7 +229,7 @@ function ConfirmPanel({ request }: { request: SerializedRequest }) {
       const res = await fetch(`/api/requests/${request.id}/confirm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...values, actor, purposeCode }),
+        body: JSON.stringify({ ...values, actor, purposeCode, costCentreId }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to confirm the request');
@@ -227,6 +250,17 @@ function ConfirmPanel({ request }: { request: SerializedRequest }) {
         <div className="field-row">
           <label htmlFor="actor">Requester</label>
           <input id="actor" type="text" value={actor} onChange={(e) => setActor(e.target.value)} />
+        </div>
+        <div className="field-row">
+          <label htmlFor="costCentre">Cost centre (optional)</label>
+          <select id="costCentre" value={costCentreId} onChange={(e) => setCostCentreId(e.target.value)}>
+            <option value="">— none —</option>
+            {costCentres.map((cc) => (
+              <option key={cc.id} value={cc.id}>
+                {cc.name} ({cc.ownerName})
+              </option>
+            ))}
+          </select>
         </div>
         {FIELD_META.map((f) => {
           const conf = request.extractionConfidence?.[f.key];
@@ -309,6 +343,10 @@ function ReadOnlyFields({ request }: { request: SerializedRequest }) {
               <td className="mono">{request.purposeCode ?? '—'}</td>
             </tr>
           )}
+          <tr>
+            <th>Cost centre</th>
+            <td>{request.costCentre ? `${request.costCentre.name} (${request.costCentre.ownerName})` : '—'}</td>
+          </tr>
         </tbody>
       </table>
     </section>

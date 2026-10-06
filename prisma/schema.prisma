@@ -81,6 +81,13 @@ model PaymentRequest {
   beneficiary       Beneficiary? @relation(fields: [beneficiaryId], references: [id])
   beneficiaryStatus BeneficiaryStatus?
 
+  // Phase 3 (demo slice): which department's budget this request draws
+  // on, set by the requester at confirmation (see src/app/cost-centres).
+  // Not yet required, and not yet gated on the owner's approval — see
+  // README.md's "Cost centres" section for what's still missing.
+  costCentreId String?
+  costCentre   CostCentre? @relation(fields: [costCentreId], references: [id])
+
   paymentInstruction PaymentInstruction?
 
   createdAt DateTime @default(now())
@@ -239,6 +246,8 @@ model CostCentre {
   ownerName String
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
+
+  requests PaymentRequest[]
 
   @@map("cost_centres")
 }

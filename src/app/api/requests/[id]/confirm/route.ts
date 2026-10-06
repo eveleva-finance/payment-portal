@@ -19,6 +19,7 @@ const EDITABLE_TEXT_FIELDS = [
   'currency',
   'description',
   'purposeCode',
+  'costCentreId',
 ] as const;
 
 const EDITABLE_DATE_FIELDS = ['invoiceDate', 'dueDate'] as const;
@@ -93,6 +94,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const prev = (current as unknown as Record<string, Date | null>)[key];
     const prevIso = prev ? prev.toISOString().slice(0, 10) : null;
     if (prevIso !== raw) changedFields[key] = { from: prevIso, to: raw };
+  }
+
+  // Phase 3: optional for now (see README's "Cost centres" section) — if
+  // one is picked, it must be a real, active cost centre.
+  if (data.costCentreId) {
+    const costCentre = await prisma.costCentre.findUnique({ where: { id: data.costCentreId as string } });
+    if (!costCentre || !costCentre.active) {
+      return NextResponse.json({ error: 'Select a valid, active cost centre' }, { status: 400 });
+    }
   }
 
   const actor = asNullableString(body.actor) || current.requesterName;
