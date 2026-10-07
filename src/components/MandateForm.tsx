@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import CurrencyInput from './CurrencyInput';
 
 export interface MandateFormCostCentre {
   id: string;
@@ -25,7 +26,13 @@ const EMPTY = {
   approvalEvidence: '',
 };
 
-export default function MandateForm({ costCentres }: { costCentres: MandateFormCostCentre[] }) {
+export default function MandateForm({
+  costCentres,
+  onSuccess,
+}: {
+  costCentres: MandateFormCostCentre[];
+  onSuccess?: () => void;
+}) {
   const router = useRouter();
   const [values, setValues] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -49,6 +56,7 @@ export default function MandateForm({ costCentres }: { costCentres: MandateFormC
       if (!res.ok) throw new Error(data.error || 'Failed to create the mandate');
       setValues(EMPTY);
       router.refresh();
+      onSuccess?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
@@ -72,7 +80,7 @@ export default function MandateForm({ costCentres }: { costCentres: MandateFormC
       <div className="row-2">
         <div className="field-row">
           <label htmlFor="m-currency">Currency (ISO)</label>
-          <input id="m-currency" type="text" value={values.currency} onChange={(e) => set('currency', e.target.value)} placeholder="USD" />
+          <CurrencyInput id="m-currency" value={values.currency} onChange={(v) => set('currency', v)} />
         </div>
         <div className="field-row">
           <label htmlFor="m-amount">Approved amount</label>

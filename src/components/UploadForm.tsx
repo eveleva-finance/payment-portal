@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-export default function UploadForm() {
+export default function UploadForm({ onSuccess }: { onSuccess?: () => void }) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [requesterName, setRequesterName] = useState('Demo Requester');
@@ -26,6 +26,7 @@ export default function UploadForm() {
       const res = await fetch('/api/requests', { method: 'POST', body: form });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to upload the invoice');
+      onSuccess?.();
       router.push(`/requests/${data.id}`);
       router.refresh();
     } catch (err) {

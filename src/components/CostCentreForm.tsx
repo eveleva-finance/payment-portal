@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-export default function CostCentreForm() {
+export default function CostCentreForm({ onSuccess }: { onSuccess?: () => void }) {
   const router = useRouter();
   const [name, setName] = useState('');
   const [ownerName, setOwnerName] = useState('');
@@ -25,6 +25,7 @@ export default function CostCentreForm() {
       setName('');
       setOwnerName('');
       router.refresh();
+      onSuccess?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {

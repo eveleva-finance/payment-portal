@@ -1,8 +1,8 @@
 import { prisma } from '@/lib/db';
 import { listOwnerDelegations, listCfoDeputyActivations } from '@/lib/delegation';
 import { formatDate, formatDateTime } from '@/lib/labels';
-import OwnerDelegationForm from '@/components/OwnerDelegationForm';
-import CfoDeputyForm from '@/components/CfoDeputyForm';
+import OwnerDelegationCreateModal from '@/components/OwnerDelegationCreateModal';
+import CfoDeputyActivateModal from '@/components/CfoDeputyActivateModal';
 import CfoDeputyRevokeAction from '@/components/CfoDeputyRevokeAction';
 
 export const dynamic = 'force-dynamic';
@@ -23,14 +23,12 @@ export default async function DelegationsPage() {
       </p>
 
       <section className="panel">
-        <h2>Budget owner delegation</h2>
-        <OwnerDelegationForm
-          costCentres={activeCostCentres.map((cc) => ({ id: cc.id, name: cc.name, ownerName: cc.ownerName }))}
-        />
-      </section>
-
-      <section className="panel">
-        <h2>All owner delegations</h2>
+        <div className="panel-head">
+          <h2>All owner delegations</h2>
+          <OwnerDelegationCreateModal
+            costCentres={activeCostCentres.map((cc) => ({ id: cc.id, name: cc.name, ownerName: cc.ownerName }))}
+          />
+        </div>
         {ownerDelegations.length === 0 ? (
           <div className="empty-state">No delegations yet.</div>
         ) : (
@@ -62,16 +60,10 @@ export default async function DelegationsPage() {
       </section>
 
       <section className="panel">
-        <h2>CFO deputy</h2>
-        <p className="hint">
-          The one named deputy (<code>DEPUTY_CFO_NAME</code> in <code>src/lib/roles.ts</code>) may then act anywhere
-          the CFO can — CFO Decision, mandate creation and suspend/reactivate — exactly like the CFO themselves.
-        </p>
-        <CfoDeputyForm />
-      </section>
-
-      <section className="panel">
-        <h2>Deputy activation history</h2>
+        <div className="panel-head">
+          <h2>Deputy activation history</h2>
+          <CfoDeputyActivateModal />
+        </div>
         {cfoActivations.length === 0 ? (
           <div className="empty-state">The deputy has never been activated.</div>
         ) : (
