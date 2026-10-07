@@ -26,7 +26,13 @@ const EMPTY = {
   approvalEvidence: '',
 };
 
-export default function MandateForm({ costCentres }: { costCentres: MandateFormCostCentre[] }) {
+export default function MandateForm({
+  costCentres,
+  onSuccess,
+}: {
+  costCentres: MandateFormCostCentre[];
+  onSuccess?: () => void;
+}) {
   const router = useRouter();
   const [values, setValues] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -50,6 +56,7 @@ export default function MandateForm({ costCentres }: { costCentres: MandateFormC
       if (!res.ok) throw new Error(data.error || 'Failed to create the mandate');
       setValues(EMPTY);
       router.refresh();
+      onSuccess?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {

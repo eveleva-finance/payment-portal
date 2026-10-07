@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { NO_INVOICE_REASONS, findNoInvoiceReason } from '@/lib/noInvoiceReasons';
 
-export default function NoInvoiceForm() {
+export default function NoInvoiceForm({ onSuccess }: { onSuccess?: () => void }) {
   const router = useRouter();
   const [requesterName, setRequesterName] = useState('Demo Requester');
   const [reasonCode, setReasonCode] = useState('');
@@ -30,6 +30,7 @@ export default function NoInvoiceForm() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to create the request');
+      onSuccess?.();
       router.push(`/requests/${data.id}`);
       router.refresh();
     } catch (err) {

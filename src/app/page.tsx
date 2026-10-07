@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { prisma } from '@/lib/db';
 import { STATUS_LABELS, formatMoney, formatDateTime } from '@/lib/labels';
-import UploadForm from '@/components/UploadForm';
-import NoInvoiceForm from '@/components/NoInvoiceForm';
+import NewRequestModal from '@/components/NewRequestModal';
+import NoInvoiceModal from '@/components/NoInvoiceModal';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,20 +17,16 @@ export default async function HomePage() {
         audit journal.
       </p>
 
-      <section className="panel panel-form">
-        <h2>New Request</h2>
-        <UploadForm />
-      </section>
-
-      <section className="panel panel-form">
-        <h2>No invoice? (§9a)</h2>
-        <NoInvoiceForm />
-      </section>
-
       <section className="panel">
-        <h2>All Requests</h2>
+        <div className="panel-head">
+          <h2>All Requests</h2>
+          <div className="actions">
+            <NoInvoiceModal />
+            <NewRequestModal />
+          </div>
+        </div>
         {requests.length === 0 ? (
-          <div className="empty-state">No requests yet — upload your first invoice above.</div>
+          <div className="empty-state">No requests yet — upload your first invoice.</div>
         ) : (
           <table>
             <thead>

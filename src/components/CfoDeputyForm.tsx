@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-export default function CfoDeputyForm() {
+export default function CfoDeputyForm({ onSuccess }: { onSuccess?: () => void }) {
   const router = useRouter();
   const [mode, setMode] = useState<'STANDING' | 'ABSENCE'>('ABSENCE');
   const [startsOn, setStartsOn] = useState('');
@@ -27,6 +27,7 @@ export default function CfoDeputyForm() {
       if (!res.ok) throw new Error(data.error || 'Failed to activate the deputy');
       setReason('');
       router.refresh();
+      onSuccess?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
@@ -37,7 +38,11 @@ export default function CfoDeputyForm() {
   return (
     <form onSubmit={handleSubmit}>
       {error && <div className="error-banner">{error}</div>}
-      <p className="hint">Only the CEO or the CFO may activate the deputy.</p>
+      <p className="hint">
+        The one named deputy (<code>DEPUTY_CFO_NAME</code> in <code>src/lib/roles.ts</code>) may then act anywhere
+        the CFO can — CFO Decision, mandate creation and suspend/reactivate — exactly like the CFO themselves. Only
+        the CEO or the CFO may activate the deputy.
+      </p>
       <div className="row-2">
         <div className="field-row">
           <label htmlFor="cd-mode">Mode</label>

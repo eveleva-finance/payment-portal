@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/db';
 import { formatDateTime } from '@/lib/labels';
-import CostCentreForm from '@/components/CostCentreForm';
+import CostCentreCreateModal from '@/components/CostCentreCreateModal';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,15 +16,13 @@ export default async function CostCentresPage() {
         step — for now this is just the register, maintained here instead of in code.
       </p>
 
-      <section className="panel panel-form">
-        <h2>Add a department</h2>
-        <CostCentreForm />
-      </section>
-
       <section className="panel">
-        <h2>All departments</h2>
+        <div className="panel-head">
+          <h2>All departments</h2>
+          <CostCentreCreateModal />
+        </div>
         {costCentres.length === 0 ? (
-          <div className="empty-state">No departments yet — add one above.</div>
+          <div className="empty-state">No departments yet — add one.</div>
         ) : (
           <table>
             <thead>

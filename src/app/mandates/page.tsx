@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/db';
 import { listMandates } from '@/lib/mandateMatch';
 import { formatMoney, formatDate, formatDateTime } from '@/lib/labels';
-import MandateForm from '@/components/MandateForm';
+import MandateCreateModal from '@/components/MandateCreateModal';
 import MandateStatusAction from '@/components/MandateStatusAction';
 
 export const dynamic = 'force-dynamic';
@@ -22,17 +22,15 @@ export default async function MandatesPage() {
         &quot;Mandate deviation&quot; reason on CFO Decision).
       </p>
 
-      <section className="panel panel-form">
-        <h2>Create a mandate</h2>
-        <MandateForm
-          costCentres={activeCostCentres.map((cc) => ({ id: cc.id, name: cc.name, ownerName: cc.ownerName }))}
-        />
-      </section>
-
       <section className="panel">
-        <h2>All mandates</h2>
+        <div className="panel-head">
+          <h2>All mandates</h2>
+          <MandateCreateModal
+            costCentres={activeCostCentres.map((cc) => ({ id: cc.id, name: cc.name, ownerName: cc.ownerName }))}
+          />
+        </div>
         {mandates.length === 0 ? (
-          <div className="empty-state">No mandates yet — create one above.</div>
+          <div className="empty-state">No mandates yet — create one.</div>
         ) : (
           <table>
             <thead>

@@ -9,7 +9,13 @@ export interface OwnerDelegationFormCostCentre {
   ownerName: string;
 }
 
-export default function OwnerDelegationForm({ costCentres }: { costCentres: OwnerDelegationFormCostCentre[] }) {
+export default function OwnerDelegationForm({
+  costCentres,
+  onSuccess,
+}: {
+  costCentres: OwnerDelegationFormCostCentre[];
+  onSuccess?: () => void;
+}) {
   const router = useRouter();
   const [fromOwnerName, setFromOwnerName] = useState('');
   const [toName, setToName] = useState('');
@@ -37,6 +43,7 @@ export default function OwnerDelegationForm({ costCentres }: { costCentres: Owne
       setStartsOn('');
       setEndsOn('');
       router.refresh();
+      onSuccess?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
