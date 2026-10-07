@@ -8,7 +8,7 @@ export default function OwnerDelegationCreateModal({ costCentres }: { costCentre
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="secondary" onClick={() => setOpen(true)}>
+      <button type="button" className="primary" onClick={() => setOpen(true)}>
         + Delegate
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="Budget owner delegation">

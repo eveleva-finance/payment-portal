@@ -279,6 +279,11 @@ button.primary { background: var(--accent); color: #fff7e8; }
 button.primary:hover { background: var(--accent-dark); }
 button.secondary { background: #fff; border-color: var(--border); color: var(--text); }
 button.secondary:hover { background: var(--bg); }
+/* A call-to-action that isn't the page's *main* one (e.g. "No invoice?"
+   next to "+ New Request") — bolder than .secondary's neutral outline so it
+   doesn't read as a muted/alternate action, just a less prominent CTA. */
+button.outline { background: #fff; border-color: var(--accent); color: var(--accent); }
+button.outline:hover { background: var(--accent-bg); }
 button.danger { background: #fff; border-color: #f0b9b9; color: var(--red); }
 button.danger:hover { background: var(--red-bg); }
 button:disabled { opacity: .55; cursor: not-allowed; }

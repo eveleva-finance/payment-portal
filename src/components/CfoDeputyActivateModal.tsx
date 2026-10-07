@@ -8,7 +8,7 @@ export default function CfoDeputyActivateModal() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="secondary" onClick={() => setOpen(true)}>
+      <button type="button" className="primary" onClick={() => setOpen(true)}>
         + Activate deputy
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="CFO deputy">

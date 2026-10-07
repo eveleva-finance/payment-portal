@@ -8,7 +8,7 @@ export default function CostCentreCreateModal() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="secondary" onClick={() => setOpen(true)}>
+      <button type="button" className="primary" onClick={() => setOpen(true)}>
         + Add department
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="Add a department">

@@ -8,7 +8,7 @@ export default function NoInvoiceModal() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="secondary" onClick={() => setOpen(true)}>
+      <button type="button" className="outline" onClick={() => setOpen(true)}>
         No invoice? (§9a)
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="No invoice (§9a)">
