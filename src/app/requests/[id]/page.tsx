@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/db';
+import { getConfigValue } from '@/lib/routingConfig';
 import RequestDetail, {
   type SerializedRequest,
   type SerializedEvent,
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function RequestPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [request, activeCostCentres] = await Promise.all([
+  const [request, activeCostCentres, vendorTwoVerifierThresholdUsd] = await Promise.all([
     prisma.paymentRequest.findUnique({
       where: { id },
       include: {
@@ -18,9 +19,11 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
         beneficiary: true,
         paymentInstruction: true,
         costCentre: true,
+        mandate: true,
       },
     }),
     prisma.costCentre.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
+    getConfigValue<number>('vendor_two_verifier_threshold_usd'),
   ]);
   if (!request) notFound();
 
@@ -49,6 +52,9 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     fileName: request.fileName,
     fileBytes: request.fileBytes,
     fileSha256: request.fileSha256,
+    noInvoice: request.noInvoice,
+    noInvoiceReasonCode: request.noInvoiceReasonCode,
+    noInvoiceNote: request.noInvoiceNote,
     vendorName: request.vendorName,
     vendorTaxId: request.vendorTaxId,
     vendorIban: request.vendorIban,
@@ -68,6 +74,11 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     costCentre: request.costCentre
       ? { id: request.costCentre.id, name: request.costCentre.name, ownerName: request.costCentre.ownerName }
       : null,
+    cfoMode: request.cfoMode,
+    cfoTriggerReasons: (request.cfoTriggerReasons as string[] | null) ?? null,
+    mandateState: request.mandateState,
+    mandateVariancePct: request.mandateVariancePct ? request.mandateVariancePct.toString() : null,
+    mandate: request.mandate ? { id: request.mandate.id, name: request.mandate.name } : null,
     extractionConfidence: (request.extractionConfidence as Record<string, number> | null) ?? null,
     requesterName: request.requesterName,
     fcName: request.fcName,
@@ -101,5 +112,11 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     events,
   };
 
-  return <RequestDetail request={serialized} costCentres={costCentres} />;
+  return (
+    <RequestDetail
+      request={serialized}
+      costCentres={costCentres}
+      vendorTwoVerifierThresholdUsd={vendorTwoVerifierThresholdUsd}
+    />
+  );
 }

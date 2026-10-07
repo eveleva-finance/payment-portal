@@ -2,16 +2,17 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
-import { transition, appendEvent, TransitionError } from '@/lib/statemachine';
-import { buildPaymentInstruction } from '@/lib/paymentInstruction';
-import { needsSecondVerifier, VENDOR_TWO_VERIFIER_THRESHOLD_USD } from '@/lib/roles';
+import { transition, TransitionError } from '@/lib/statemachine';
+import { finalizeApprovedPayment } from '@/lib/paymentInstruction';
+import { needsSecondVerifier } from '@/lib/roles';
+import { getConfigValue } from '@/lib/routingConfig';
+import { evaluateCfoTrigger } from '@/lib/cfoTrigger';
 import { resolvePaymentMeans } from '@/lib/paymentMeans';
 import type { RequestStatus } from '@prisma/client';
 
-type Action = 'approve' | 'reject' | 'return';
+type Action = 'approve' | 'reject' | 'return' | 'recode';
 
-const TARGET: Record<Action, RequestStatus> = {
-  approve: 'APPROVED',
+const SIMPLE_TARGET: Partial<Record<Action, RequestStatus>> = {
   reject: 'REJECTED',
   return: 'AWAITING_CONFIRMATION',
 };
@@ -20,24 +21,25 @@ const EVENT_TYPE: Record<Action, string> = {
   approve: 'approved',
   reject: 'rejected',
   return: 'returned',
+  recode: 'recoded',
 };
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const body = await req.json().catch(() => null);
   const action = body?.action as Action | undefined;
-  if (!action || !TARGET[action]) {
+  if (!action || !(action === 'approve' || action === 'recode' || SIMPLE_TARGET[action])) {
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
   }
 
   const comment = typeof body?.comment === 'string' ? body.comment.trim() : '';
-  if ((action === 'reject' || action === 'return') && !comment) {
-    return NextResponse.json({ error: 'A reason is required to reject or return the request' }, { status: 400 });
+  if ((action === 'reject' || action === 'return' || action === 'recode') && !comment) {
+    return NextResponse.json({ error: 'A reason is required to reject, return or re-code the request' }, { status: 400 });
   }
 
   const current = await prisma.paymentRequest.findUnique({
     where: { id },
-    include: { beneficiary: true },
+    include: { beneficiary: true, costCentre: true },
   });
   if (!current) return NextResponse.json({ error: 'Request not found' }, { status: 404 });
   if (current.status !== 'FC_REVIEW') {
@@ -75,10 +77,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         { status: 409 }
       );
     }
-    if (needsSecondVerifier(current.amount?.toString() ?? null) && !current.beneficiary.secondVerifiedBy) {
+    const verifierThreshold = await getConfigValue<number>('vendor_two_verifier_threshold_usd');
+    if (needsSecondVerifier(current.amount?.toString() ?? null, verifierThreshold) && !current.beneficiary.secondVerifiedBy) {
       return NextResponse.json(
         {
-          error: `This request is at or above $${VENDOR_TWO_VERIFIER_THRESHOLD_USD.toLocaleString(
+          error: `This request is at or above $${verifierThreshold.toLocaleString(
             'en-US'
           )} — a second Vendor Administrator must independently verify the beneficiary before approval`,
         },
@@ -87,47 +90,104 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
   }
 
+  // §5: "an FC who re-codes sends it to the correct owner... with one
+  // exception: a mandate draw's coding comes from the mandate, so
+  // re-coding one is barred at the desk. If a draw is genuinely mis-coded,
+  // the mandate is wrong and the fix is to supersede it."
+  let newCostCentre: { id: string; name: string; ownerName: string } | null = null;
+  if (action === 'recode') {
+    if (current.mandateState === 'MATCHED') {
+      return NextResponse.json(
+        { error: "This request is a matched mandate draw — its coding comes from the mandate, not the FC. Supersede the mandate instead of re-coding this request." },
+        { status: 409 }
+      );
+    }
+    const nextCostCentreId = typeof body?.costCentreId === 'string' ? body.costCentreId.trim() : '';
+    if (!nextCostCentreId) {
+      return NextResponse.json({ error: 'Select the cost centre to re-code this request to' }, { status: 400 });
+    }
+    if (nextCostCentreId === current.costCentreId) {
+      return NextResponse.json({ error: 'Select a different cost centre than the one already on this request' }, { status: 400 });
+    }
+    const found = await prisma.costCentre.findUnique({ where: { id: nextCostCentreId } });
+    if (!found || !found.active) {
+      return NextResponse.json({ error: 'Select a valid, active cost centre' }, { status: 400 });
+    }
+    newCostCentre = found;
+  }
+
   const actor = typeof body?.actor === 'string' && body.actor.trim() ? body.actor.trim() : current.fcName;
 
   try {
-    const updated = await transition({
-      requestId: id,
-      to: TARGET[action],
-      actor,
-      eventType: EVENT_TYPE[action],
-      comment: comment || (action === 'approve' ? 'Financial Controller approved the request' : undefined),
-      data: action === 'reject' ? { rejectReason: comment } : undefined,
-    });
+    let target: RequestStatus;
+    let eventType = EVENT_TYPE[action];
+    let transitionComment: string | undefined = comment || undefined;
+    let data: Record<string, unknown> | undefined = action === 'reject' ? { rejectReason: comment } : undefined;
+    let changedFields: Record<string, { from: unknown; to: unknown }> | undefined;
+    let cfoTrigger: Awaited<ReturnType<typeof evaluateCfoTrigger>> | null = null;
 
     if (action === 'approve') {
-      const instruction = await buildPaymentInstruction(
-        id,
-        updated.amount!.toString(),
-        updated.currency!,
-        {
-          vendorName: updated.vendorName!,
-          iban: updated.vendorIban,
-          accountNumber: updated.vendorAccountNumber,
-          swift: updated.vendorSwift,
-          bankCode: updated.vendorBankCode,
-          bankName: updated.vendorBankName,
-          bankAddress: updated.vendorBankAddress,
-        },
-        { rail: paymentMeans.rail, label: paymentMeans.label },
-        updated.purposeCode
-      );
-      await appendEvent({
-        requestId: id,
-        eventType: 'payment_instruction_built',
-        actor: 'system',
-        comment: `${
-          instruction.validationStatus === 'VALID'
-            ? `Payment instruction built and validated for the ${instruction.rail} rail.`
-            : instruction.validationStatus === 'INVALID'
-              ? `Payment instruction built, but validation failed: ${(instruction.validationErrors as string[]).join('; ')}`
-              : 'Payment instruction built; no rail-specific checksum applies to these details.'
-        }${paymentMeans.label ? ` Payment means: ${paymentMeans.label}.` : ''}`,
+      // §5: "evaluate stage_triggers against the request's config snapshot"
+      // — read at the end of FC Review, the moment the FC passes the
+      // request on, so a request only reaches the CFO when a trigger
+      // actually matches; otherwise it's done.
+      cfoTrigger = await evaluateCfoTrigger({
+        costCentreName: current.costCentre?.name ?? null,
+        beneficiaryStatus: current.beneficiaryStatus,
+        amount: current.amount?.toString() ?? null,
+        mandateState: current.mandateState,
+        mandateVariancePct: current.mandateVariancePct ? Number(current.mandateVariancePct) : null,
+        noInvoice: current.noInvoice,
       });
+      if (cfoTrigger.mode) {
+        target = 'CFO_DECISION';
+        eventType = 'passed_to_cfo';
+        transitionComment = `Passed to the CFO (${cfoTrigger.mode === 'RELEASE' ? 'release' : 'approval'}): ${cfoTrigger.reasons.join('; ')}`;
+        data = { cfoMode: cfoTrigger.mode, cfoTriggerReasons: cfoTrigger.reasons as unknown as object };
+      } else {
+        target = 'APPROVED';
+        transitionComment = comment || 'Financial Controller approved the request';
+      }
+    } else if (action === 'recode') {
+      const label = (cc: { name: string; ownerName: string } | null) => (cc ? `${cc.name} (${cc.ownerName})` : null);
+      target = 'OWNER_APPROVAL';
+      data = { costCentreId: newCostCentre!.id };
+      changedFields = { costCentre: { from: label(current.costCentre), to: label(newCostCentre) } };
+      transitionComment = `Re-coded to ${label(newCostCentre)} — ${comment}`;
+    } else {
+      target = SIMPLE_TARGET[action]!;
+    }
+
+    const updated = await transition({
+      requestId: id,
+      to: target,
+      actor,
+      eventType,
+      comment: transitionComment,
+      data,
+      changedFields,
+    });
+
+    if (target === 'APPROVED') {
+      await finalizeApprovedPayment(
+        id,
+        {
+          amount: updated.amount!.toString(),
+          currency: updated.currency!,
+          vendorName: updated.vendorName,
+          vendorIban: updated.vendorIban,
+          vendorAccountNumber: updated.vendorAccountNumber,
+          vendorSwift: updated.vendorSwift,
+          vendorBankCode: updated.vendorBankCode,
+          vendorBankName: updated.vendorBankName,
+          vendorBankAddress: updated.vendorBankAddress,
+          purposeCode: updated.purposeCode,
+          mandateId: updated.mandateId,
+          mandateState: updated.mandateState,
+          mandateVariancePct: updated.mandateVariancePct ? Number(updated.mandateVariancePct) : null,
+        },
+        { rail: paymentMeans.rail, label: paymentMeans.label }
+      );
     }
 
     return NextResponse.json(updated);

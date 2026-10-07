@@ -53,6 +53,29 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </svg>
                 Cost Centres
               </Link>
+              <Link href="/routing-config" className="nav-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                  <path d="M4 7h10M17 7h3M4 17h3M10 17h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                  <circle cx="14" cy="7" r="2" stroke="currentColor" strokeWidth="1.8" />
+                  <circle cx="7" cy="17" r="2" stroke="currentColor" strokeWidth="1.8" />
+                </svg>
+                Thresholds
+              </Link>
+              <Link href="/mandates" className="nav-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                  <path d="M4 12h16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                  <path d="M8 6l-4 6 4 6M16 6l4 6-4 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                Mandates
+              </Link>
+              <Link href="/delegations" className="nav-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                  <circle cx="7" cy="7" r="3" stroke="currentColor" strokeWidth="1.6" />
+                  <circle cx="17" cy="17" r="3" stroke="currentColor" strokeWidth="1.6" />
+                  <path d="M9.5 9.5l5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                </svg>
+                Delegation
+              </Link>
               <span className="nav-item disabled" aria-disabled="true">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
                   <path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z" stroke="currentColor" strokeWidth="1.6" />

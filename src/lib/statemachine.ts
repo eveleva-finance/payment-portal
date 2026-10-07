@@ -10,7 +10,10 @@ const ALLOWED: Record<RequestStatus, RequestStatus[]> = {
   EXTRACTING: ['AWAITING_CONFIRMATION'],
   AWAITING_CONFIRMATION: ['FC_REVIEW', 'OWNER_APPROVAL'],
   OWNER_APPROVAL: ['FC_REVIEW', 'REJECTED', 'AWAITING_CONFIRMATION'],
-  FC_REVIEW: ['APPROVED', 'REJECTED', 'AWAITING_CONFIRMATION'],
+  // OWNER_APPROVAL here is §5's re-coding move: "an FC who re-codes sends
+  // it to the correct owner" — see the 'recode' action in review/route.ts.
+  FC_REVIEW: ['APPROVED', 'CFO_DECISION', 'REJECTED', 'AWAITING_CONFIRMATION', 'OWNER_APPROVAL'],
+  CFO_DECISION: ['APPROVED', 'REJECTED', 'AWAITING_CONFIRMATION'],
   APPROVED: [],
   REJECTED: [],
 };

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { RequestStatus, BeneficiaryStatus, ValidationStatus } from '@prisma/client';
+import type { RequestStatus, BeneficiaryStatus, ValidationStatus, CfoMode, MandateState } from '@prisma/client';
 import {
   STATUS_LABELS,
   BENEFICIARY_STATUS_LABELS,
@@ -14,8 +14,9 @@ import {
   confidenceClass,
   confidenceLabel,
 } from '@/lib/labels';
-import { VENDOR_ADMINISTRATORS, needsSecondVerifier, VENDOR_TWO_VERIFIER_THRESHOLD_USD } from '@/lib/roles';
+import { VENDOR_ADMINISTRATORS, needsSecondVerifier } from '@/lib/roles';
 import { requiresPurposeCode, PURPOSE_CODES_BY_CURRENCY } from '@/lib/purposeCodes';
+import { findNoInvoiceReason } from '@/lib/noInvoiceReasons';
 
 export interface SerializedEvent {
   id: string;
@@ -33,9 +34,12 @@ export interface SerializedRequest {
   id: string;
   number: number;
   status: RequestStatus;
-  fileName: string;
-  fileBytes: number;
-  fileSha256: string;
+  fileName: string | null;
+  fileBytes: number | null;
+  fileSha256: string | null;
+  noInvoice: boolean;
+  noInvoiceReasonCode: string | null;
+  noInvoiceNote: string | null;
   vendorName: string | null;
   vendorTaxId: string | null;
   vendorIban: string | null;
@@ -53,6 +57,11 @@ export interface SerializedRequest {
   purposeCode: string | null;
   costCentreId: string | null;
   costCentre: { id: string; name: string; ownerName: string } | null;
+  cfoMode: CfoMode | null;
+  cfoTriggerReasons: string[] | null;
+  mandateState: MandateState | null;
+  mandateVariancePct: string | null;
+  mandate: { id: string; name: string } | null;
   extractionConfidence: Record<string, number> | null;
   requesterName: string;
   fcName: string;
@@ -124,9 +133,11 @@ export interface SerializedCostCentre {
 export default function RequestDetail({
   request,
   costCentres,
+  vendorTwoVerifierThresholdUsd,
 }: {
   request: SerializedRequest;
   costCentres: SerializedCostCentre[];
+  vendorTwoVerifierThresholdUsd: number;
 }) {
   return (
     <>
@@ -140,14 +151,28 @@ export default function RequestDetail({
       </p>
 
       <div className="grid-2">
-        <section className="panel">
-          <h2>Invoice (PDF)</h2>
-          <iframe className="pdf-frame" src={`/api/files/${request.id}`} title="Invoice PDF" />
-          <p className="hint">
-            {request.fileName} · {(request.fileBytes / 1024).toFixed(0)} KB · SHA-256:{' '}
-            <span className="mono">{request.fileSha256.slice(0, 16)}…</span>
-          </p>
-        </section>
+        {request.noInvoice ? (
+          <section className="panel">
+            <h2>No invoice (§9a)</h2>
+            <div className="notice notice-warn">
+              <strong>Reason:</strong> {findNoInvoiceReason(request.noInvoiceReasonCode)?.label ?? request.noInvoiceReasonCode}
+              {request.noInvoiceNote && <p>{request.noInvoiceNote}</p>}
+            </div>
+            <p className="hint">
+              No document was ever attached to this request — every field was entered by hand, and this route
+              always ends at a CFO approval regardless of amount or category.
+            </p>
+          </section>
+        ) : (
+          <section className="panel">
+            <h2>Invoice (PDF)</h2>
+            <iframe className="pdf-frame" src={`/api/files/${request.id}`} title="Invoice PDF" />
+            <p className="hint">
+              {request.fileName} · {((request.fileBytes ?? 0) / 1024).toFixed(0)} KB · SHA-256:{' '}
+              <span className="mono">{request.fileSha256?.slice(0, 16)}…</span>
+            </p>
+          </section>
+        )}
 
         <div>
           {request.status === 'EXTRACTING' && (
@@ -167,7 +192,11 @@ export default function RequestDetail({
 
           {request.status === 'OWNER_APPROVAL' && <OwnerReviewPanel request={request} />}
 
-          {request.status === 'FC_REVIEW' && <ReviewPanel request={request} />}
+          {request.status === 'FC_REVIEW' && (
+            <ReviewPanel request={request} vendorTwoVerifierThresholdUsd={vendorTwoVerifierThresholdUsd} costCentres={costCentres} />
+          )}
+
+          {request.status === 'CFO_DECISION' && <CfoDecisionPanel request={request} />}
 
           {request.status === 'APPROVED' && (
             <section className="panel">
@@ -177,7 +206,12 @@ export default function RequestDetail({
                 the design doc — this demo stops at building and validating it.
               </p>
               {request.beneficiaryStatus && (
-                <BeneficiaryBanner status={request.beneficiaryStatus} beneficiary={request.beneficiary} amount={request.amount} />
+                <BeneficiaryBanner
+                  status={request.beneficiaryStatus}
+                  beneficiary={request.beneficiary}
+                  amount={request.amount}
+                  thresholdUsd={vendorTwoVerifierThresholdUsd}
+                />
               )}
               {request.paymentInstruction && <PaymentInstructionSummary instruction={request.paymentInstruction} />}
             </section>
@@ -246,7 +280,11 @@ function ConfirmPanel({
   return (
     <section className="panel">
       <h2>Review the extracted data</h2>
-      <p className="hint">The system pre-filled these fields from the PDF text. Fix anything misread, then confirm.</p>
+      <p className="hint">
+        {request.noInvoice
+          ? 'No invoice to read — fill in every field by hand, then confirm.'
+          : "The system pre-filled these fields from the PDF text. Fix anything misread, then confirm."}
+      </p>
       <form onSubmit={handleConfirm}>
         {error && <div className="error-banner">{error}</div>}
         <div className="field-row">
@@ -349,16 +387,39 @@ function ReadOnlyFields({ request }: { request: SerializedRequest }) {
             <th>Cost centre</th>
             <td>{request.costCentre ? `${request.costCentre.name} (${request.costCentre.ownerName})` : '—'}</td>
           </tr>
+          {request.mandateState && request.mandateState !== 'NONE' && (
+            <tr>
+              <th>Mandate</th>
+              <td>
+                {request.mandate?.name ?? '—'} —{' '}
+                {request.mandateState === 'MATCHED' ? (
+                  <span style={{ color: 'var(--green)' }}>matched</span>
+                ) : (
+                  <span style={{ color: 'var(--amber)' }}>deviated</span>
+                )}
+                {request.mandateVariancePct !== null && ` (variance ${Number(request.mandateVariancePct) >= 0 ? '+' : ''}${request.mandateVariancePct}%)`}
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
     </section>
   );
 }
 
-function ReviewPanel({ request }: { request: SerializedRequest }) {
+function ReviewPanel({
+  request,
+  vendorTwoVerifierThresholdUsd,
+  costCentres,
+}: {
+  request: SerializedRequest;
+  vendorTwoVerifierThresholdUsd: number;
+  costCentres: SerializedCostCentre[];
+}) {
   const router = useRouter();
   const [actor, setActor] = useState(request.fcName);
   const [comment, setComment] = useState('');
+  const [recodeCostCentreId, setRecodeCostCentreId] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -367,14 +428,23 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
   const needsSecondVerification =
     isNewOrChanged &&
     !!request.beneficiary?.verified &&
-    needsSecondVerifier(request.amount) &&
+    needsSecondVerifier(request.amount, vendorTwoVerifierThresholdUsd) &&
     !request.beneficiary?.secondVerifiedBy;
   const needsVerification = needsFirstVerification || needsSecondVerification;
 
-  async function act(action: 'approve' | 'reject' | 'return') {
+  // §5: "a mandate draw's coding comes from the mandate, so re-coding one
+  // is barred at the desk" — the matched-mandate case only; a deviated one
+  // still takes the ordinary chain and can be re-coded like any other.
+  const recodeBarred = request.mandateState === 'MATCHED';
+
+  async function act(action: 'approve' | 'reject' | 'return' | 'recode') {
     setError(null);
-    if ((action === 'reject' || action === 'return') && !comment.trim()) {
+    if ((action === 'reject' || action === 'return' || action === 'recode') && !comment.trim()) {
       setError('Enter a reason in the comment field');
+      return;
+    }
+    if (action === 'recode' && !recodeCostCentreId) {
+      setError('Select the cost centre to re-code this request to');
       return;
     }
     setBusy(action);
@@ -382,7 +452,7 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
       const res = await fetch(`/api/requests/${request.id}/review`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, actor, comment }),
+        body: JSON.stringify({ action, actor, comment, costCentreId: recodeCostCentreId || undefined }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Action failed');
@@ -399,7 +469,12 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
       <h2>Financial Controller review</h2>
       {error && <div className="error-banner">{error}</div>}
       {request.beneficiaryStatus && (
-        <BeneficiaryBanner status={request.beneficiaryStatus} beneficiary={request.beneficiary} amount={request.amount} />
+        <BeneficiaryBanner
+          status={request.beneficiaryStatus}
+          beneficiary={request.beneficiary}
+          amount={request.amount}
+          thresholdUsd={vendorTwoVerifierThresholdUsd}
+        />
       )}
       {needsFirstVerification && <VerifyBeneficiaryAction requestId={request.id} step="first" />}
       {needsSecondVerification && (
@@ -410,7 +485,7 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
         <input id="fc" type="text" value={actor} onChange={(e) => setActor(e.target.value)} />
       </div>
       <div className="field-row">
-        <label htmlFor="comment">Comment (required for reject or return)</label>
+        <label htmlFor="comment">Comment (required for reject, return or re-code)</label>
         <textarea id="comment" value={comment} onChange={(e) => setComment(e.target.value)} />
       </div>
       <div className="actions">
@@ -429,6 +504,36 @@ function ReviewPanel({ request }: { request: SerializedRequest }) {
           {busy === 'reject' ? 'Rejecting…' : 'Reject'}
         </button>
       </div>
+
+      <h2 style={{ marginTop: 20 }}>Re-code (§5)</h2>
+      {recodeBarred ? (
+        <p className="hint">
+          This is a matched mandate draw — its coding comes from the mandate, not the FC. Supersede the mandate
+          instead of re-coding this request.
+        </p>
+      ) : (
+        <>
+          <p className="hint">Sends it back to the budget owner of a different cost centre, with a reason.</p>
+          <div className="field-row">
+            <label htmlFor="recode-cc">Re-code to cost centre</label>
+            <select id="recode-cc" value={recodeCostCentreId} onChange={(e) => setRecodeCostCentreId(e.target.value)}>
+              <option value="">— select —</option>
+              {costCentres
+                .filter((cc) => cc.id !== request.costCentreId)
+                .map((cc) => (
+                  <option key={cc.id} value={cc.id}>
+                    {cc.name} ({cc.ownerName})
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div className="actions">
+            <button className="secondary" disabled={busy !== null} onClick={() => act('recode')}>
+              {busy === 'recode' ? 'Re-coding…' : 'Re-code'}
+            </button>
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -469,7 +574,7 @@ function OwnerReviewPanel({ request }: { request: SerializedRequest }) {
       {error && <div className="error-banner">{error}</div>}
       <p className="hint">
         {request.costCentre
-          ? `Cost centre: ${request.costCentre.name}, owned by ${request.costCentre.ownerName}. Only they may act here.`
+          ? `Cost centre: ${request.costCentre.name}, owned by ${request.costCentre.ownerName}. Only they (or an active delegate) may act here.`
           : 'This request has no cost centre on file.'}
       </p>
       <div className="field-row">
@@ -495,17 +600,96 @@ function OwnerReviewPanel({ request }: { request: SerializedRequest }) {
   );
 }
 
+function CfoDecisionPanel({ request }: { request: SerializedRequest }) {
+  const router = useRouter();
+  const [actor, setActor] = useState('');
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const isRelease = request.cfoMode === 'RELEASE';
+
+  async function act(action: 'release' | 'approve' | 'reject' | 'return') {
+    setError(null);
+    if ((action === 'reject' || action === 'return') && !comment.trim()) {
+      setError('Enter a reason in the comment field');
+      return;
+    }
+    setBusy(action);
+    try {
+      const res = await fetch(`/api/requests/${request.id}/cfo-decision`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, actor, comment }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Action failed');
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <h2>CFO decision — {isRelease ? 'Release' : 'Approval'}</h2>
+      {error && <div className="error-banner">{error}</div>}
+      <p className="hint">
+        {isRelease
+          ? 'The amount is already approved — this is only about payment timing.'
+          : 'Why this reached the CFO:'}
+      </p>
+      {!!request.cfoTriggerReasons?.length && (
+        <ul>
+          {request.cfoTriggerReasons.map((reason, i) => (
+            <li key={i}>{reason}</li>
+          ))}
+        </ul>
+      )}
+      <div className="field-row">
+        <label htmlFor="cfo">CFO</label>
+        <input id="cfo" type="text" value={actor} onChange={(e) => setActor(e.target.value)} placeholder="e.g. Sam Osei" />
+      </div>
+      <div className="field-row">
+        <label htmlFor="cfo-comment">Comment (required for reject or return)</label>
+        <textarea id="cfo-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
+      </div>
+      <div className="actions">
+        {isRelease ? (
+          <button className="primary" disabled={busy !== null} onClick={() => act('release')}>
+            {busy === 'release' ? 'Releasing…' : 'Release'}
+          </button>
+        ) : (
+          <button className="primary" disabled={busy !== null} onClick={() => act('approve')}>
+            {busy === 'approve' ? 'Approving…' : 'Approve'}
+          </button>
+        )}
+        <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
+          {busy === 'return' ? 'Returning…' : 'Return for correction'}
+        </button>
+        <button className="danger" disabled={busy !== null} onClick={() => act('reject')}>
+          {busy === 'reject' ? 'Rejecting…' : 'Reject'}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function BeneficiaryBanner({
   status,
   beneficiary,
   amount,
+  thresholdUsd,
 }: {
   status: BeneficiaryStatus;
   beneficiary: SerializedRequest['beneficiary'];
   amount?: string | null;
+  thresholdUsd: number;
 }) {
   const noticeClass = status === 'MATCHED' ? 'notice-good' : status === 'MISMATCH' ? 'notice-bad' : 'notice-warn';
-  const secondRequired = needsSecondVerifier(amount);
+  const secondRequired = needsSecondVerifier(amount, thresholdUsd);
   return (
     <div className={`notice ${noticeClass}`}>
       <strong>Beneficiary:</strong> {BENEFICIARY_STATUS_LABELS[status]}
@@ -518,7 +702,7 @@ function BeneficiaryBanner({
         <p>
           {beneficiary.secondVerifiedBy
             ? `Second-verified by ${beneficiary.secondVerifiedBy} on ${formatDateTime(beneficiary.secondVerifiedAt)}.`
-            : `This request is at or above $${VENDOR_TWO_VERIFIER_THRESHOLD_USD.toLocaleString('en-US')} — a second, independent Vendor Administrator must also verify before approval.`}
+            : `This request is at or above $${thresholdUsd.toLocaleString('en-US')} — a second, independent Vendor Administrator must also verify before approval.`}
         </p>
       )}
     </div>
