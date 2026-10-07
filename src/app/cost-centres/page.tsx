@@ -16,7 +16,7 @@ export default async function CostCentresPage() {
         step — for now this is just the register, maintained here instead of in code.
       </p>
 
-      <section className="panel">
+      <section className="panel panel-form">
         <h2>Add a department</h2>
         <CostCentreForm />
       </section>

@@ -22,7 +22,7 @@ export default async function MandatesPage() {
         &quot;Mandate deviation&quot; reason on CFO Decision).
       </p>
 
-      <section className="panel">
+      <section className="panel panel-form">
         <h2>Create a mandate</h2>
         <MandateForm
           costCentres={activeCostCentres.map((cc) => ({ id: cc.id, name: cc.name, ownerName: cc.ownerName }))}

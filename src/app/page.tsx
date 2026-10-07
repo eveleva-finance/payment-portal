@@ -17,12 +17,12 @@ export default async function HomePage() {
         audit journal.
       </p>
 
-      <section className="panel">
+      <section className="panel panel-form">
         <h2>New Request</h2>
         <UploadForm />
       </section>
 
-      <section className="panel">
+      <section className="panel panel-form">
         <h2>No invoice? (§9a)</h2>
         <NoInvoiceForm />
       </section>

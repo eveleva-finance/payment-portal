@@ -22,7 +22,7 @@ export default async function DelegationsPage() {
         owner or the CFO without stalling their cost centre or the CFO Decision queue while they&apos;re away.
       </p>
 
-      <section className="panel">
+      <section className="panel panel-form">
         <h2>Budget owner delegation</h2>
         <OwnerDelegationForm
           costCentres={activeCostCentres.map((cc) => ({ id: cc.id, name: cc.name, ownerName: cc.ownerName }))}
@@ -61,7 +61,7 @@ export default async function DelegationsPage() {
         )}
       </section>
 
-      <section className="panel">
+      <section className="panel panel-form">
         <h2>CFO deputy</h2>
         <p className="hint">
           The one named deputy (<code>DEPUTY_CFO_NAME</code> in <code>src/lib/roles.ts</code>) may then act anywhere

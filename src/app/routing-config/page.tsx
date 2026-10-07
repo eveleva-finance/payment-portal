@@ -21,7 +21,7 @@ export default async function RoutingConfigPage() {
         design doc&apos;s default values.
       </p>
 
-      <section className="panel">
+      <section className="panel panel-form">
         <h2>Current values</h2>
         <RoutingConfigForm config={config} />
       </section>

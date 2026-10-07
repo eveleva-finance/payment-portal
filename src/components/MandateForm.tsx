@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import CurrencyInput from './CurrencyInput';
 
 export interface MandateFormCostCentre {
   id: string;
@@ -72,7 +73,7 @@ export default function MandateForm({ costCentres }: { costCentres: MandateFormC
       <div className="row-2">
         <div className="field-row">
           <label htmlFor="m-currency">Currency (ISO)</label>
-          <input id="m-currency" type="text" value={values.currency} onChange={(e) => set('currency', e.target.value)} placeholder="USD" />
+          <CurrencyInput id="m-currency" value={values.currency} onChange={(v) => set('currency', v)} />
         </div>
         <div className="field-row">
           <label htmlFor="m-amount">Approved amount</label>
