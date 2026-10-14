@@ -1,0 +1,87 @@
+import { requireRole } from '@/lib/auth';
+import { listUsers } from '@/lib/users';
+import { formatDateTime } from '@/lib/labels';
+import { ROLE_LABELS, ROLE_DESCRIPTIONS } from '@/lib/userRoles';
+import UserInviteModal from '@/components/UserInviteModal';
+import UserToggleActiveAction from '@/components/UserToggleActiveAction';
+
+export const dynamic = 'force-dynamic';
+
+export default async function UsersPage() {
+  const me = await requireRole('SUPER_ADMIN');
+  const users = await listUsers();
+
+  return (
+    <>
+      <h1>Users</h1>
+      <p className="lead">
+        Only the Super Admin can add a user and assign their one role. Anyone else trying to sign in gets a plain
+        &quot;not invited&quot; error — there is no self-service sign-up.
+      </p>
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>All users</h2>
+          <UserInviteModal />
+        </div>
+        {users.length === 0 ? (
+          <div className="empty-state">No users yet — invite one.</div>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Invited by</th>
+                <th>Added</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.id}>
+                  <td>
+                    {u.name}
+                    {u.id === me.id && <span className="hint ml-sm">(you)</span>}
+                  </td>
+                  <td className="mono">{u.email}</td>
+                  <td title={ROLE_DESCRIPTIONS[u.role]}>{ROLE_LABELS[u.role]}</td>
+                  <td className="muted">{u.invitedBy ?? '—'}</td>
+                  <td className="muted">{formatDateTime(u.createdAt)}</td>
+                  <td>
+                    <span className={`status-pill ${u.active ? 'status-APPROVED' : 'status-REJECTED'}`}>
+                      {u.active ? 'Active' : 'Deactivated'}
+                    </span>
+                  </td>
+                  <td>{u.id !== me.id && <UserToggleActiveAction userId={u.id} active={u.active} />}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section className="panel">
+        <h2>What each role can do</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Role</th>
+              <th>Can do</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(Object.keys(ROLE_LABELS) as Array<keyof typeof ROLE_LABELS>).map((role) => (
+              <tr key={role}>
+                <th>{ROLE_LABELS[role]}</th>
+                <td>{ROLE_DESCRIPTIONS[role]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </>
+  );
+}
