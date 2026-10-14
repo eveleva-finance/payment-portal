@@ -2,8 +2,11 @@
 // uses (see the note on the User model in schema.prisma). One Super Admin,
 // bootstrapped from SUPER_ADMIN_EMAIL, invites everyone else and assigns
 // their one role; nobody else can create a User row (src/lib/users.ts).
-// Logging in is a one-time emailed link (src/lib/mailer.ts), not a
-// password — nothing to hash, leak or reset.
+// Logging in is a one-time emailed link (src/lib/mailer.ts) by default —
+// nothing to hash, leak or reset — with an optional password as a second
+// way in: nobody has one until they set it themselves at /account
+// (src/app/account), so the link is always there as a fallback even for
+// someone who forgets their password.
 //
 // The session is a signed cookie (HMAC-SHA256, SESSION_SECRET), not a
 // database-backed session table — simplest thing that works for a demo.
@@ -18,6 +21,7 @@ import { redirect } from 'next/navigation';
 import type { UserRole } from '@prisma/client';
 import { prisma } from './db';
 import { sendLoginLinkEmail } from './mailer';
+import { hashPassword, verifyPassword } from './password';
 
 export class AuthInputError extends Error {}
 
@@ -199,4 +203,40 @@ export async function verifyLoginToken(rawToken: string): Promise<CurrentUser> {
   await prisma.loginToken.update({ where: { id: token.id }, data: { usedAt: new Date() } });
 
   return { id: token.user.id, email: token.user.email, name: token.user.name, role: token.user.role };
+}
+
+// One generic error for every failure reason (no account, wrong password,
+// no password set, deactivated) — unlike requestLoginLink's specific "not
+// invited" message, a password attempt shouldn't tell a guesser which
+// email addresses exist.
+export async function loginWithPassword(emailRaw: string, password: string): Promise<CurrentUser> {
+  const emailLower = normalizeEmail(emailRaw);
+  const user = await prisma.user.findUnique({ where: { email: emailLower } });
+
+  if (!user || !user.active || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
+    throw new AuthInputError('Invalid email or password');
+  }
+
+  return { id: user.id, email: user.email, name: user.name, role: user.role };
+}
+
+const MIN_PASSWORD_LENGTH = 8;
+
+// currentPassword is required once a password already exists; a user who
+// has never set one (magic-link only, so far) just picks their first.
+export async function setPassword(userId: string, newPassword: string, currentPassword?: string): Promise<void> {
+  if (newPassword.length < MIN_PASSWORD_LENGTH) {
+    throw new AuthInputError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+  }
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw new AuthInputError('User not found');
+
+  if (user.passwordHash) {
+    if (!currentPassword || !verifyPassword(currentPassword, user.passwordHash)) {
+      throw new AuthInputError('Current password is incorrect');
+    }
+  }
+
+  await prisma.user.update({ where: { id: userId }, data: { passwordHash: hashPassword(newPassword) } });
 }

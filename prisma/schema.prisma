@@ -538,6 +538,13 @@ model User {
   invitedBy String? // the inviting Super Admin's name, a snapshot not a relation
   createdAt DateTime @default(now())
 
+  // Nobody sets this at invite time — a new user has none, and can only
+  // ever sign in via a magic link until they set one themselves at
+  // /account. "salt:hash" (scrypt, src/lib/password.ts) — Node's built-in
+  // crypto, no new dependency for something this project otherwise has
+  // zero use for.
+  passwordHash String?
+
   loginTokens LoginToken[]
 
   @@map("users")
