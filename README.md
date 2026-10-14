@@ -26,7 +26,7 @@ This is a demo, not a full implementation of the design doc. It's deliberately s
   - **Delegation (§7)**, managed at `/delegations`: a budget owner can delegate their cost centre(s) to someone else for a date range, self-service only (the owner sets up their own delegation); an active delegate may then act on Owner Approval — and co-sign a new mandate — exactly as the owner would, with the journal noting who they stood in for. Separately, the CEO or CFO can activate the one named Deputy CFO (`DEPUTY_CFO_NAME` in `src/lib/roles.ts`), either `STANDING` (always) or for a dated `ABSENCE` window; an active deputy may act anywhere the CFO can — CFO Decision, mandate creation, mandate suspend/reactivate.
 - **Not included** (later phases per the design doc, see section 12): evidence/substitute-document upload anywhere in the app, actually assembling and exporting a batch file to a bank, the Slack bot, Cloudflare Access authentication, the Google Sheet mirror.
 - **Pending (not design-doc scope, UI follow-up):** the UI still has no formal design system — just the hand-rolled `src/app/globals.css` (CSS variables + a handful of utility classes) that every page reuses. Migrating onto a component library was discussed and deferred; shortlist was shadcn/ui (on Radix + Tailwind) as the best fit for this stack — easiest to adopt incrementally (one component at a time, no rewrite), no added runtime/bundle cost since it compiles away, and it doesn't fight the Server-Components-by-default architecture the way a CSS-in-JS library (Mantine/Chakra) or a heavy all-in-one kit (Ant Design) would.
-- For the demo, the "requester" and "Financial Controller" roles are just screens in one interface with no login; who uses them and how is set manually (a name field in each form). The Vendor Administrator and their deputy are the exception: they're a hardcoded, named pair (`Jordan Blake` / `Casey Lin` — see `src/lib/roles.ts`), and the verify-beneficiary API rejects any other name, mirroring the design doc's "one named person creates a payable bank account" control (§6b) — still without the deputy-activation workflow, evidence upload, or callback that the full design adds around it.
+- There's now a real login (see "Authentication & user roles" below) gating who can reach the app at all. It does not yet gate *which action* someone may take — the "requester" and "Financial Controller" screens, the Vendor Administrator pair (`Jordan Blake` / `Casey Lin` — see `src/lib/roles.ts`), cost-centre owners, the CEO/CFO stand-ins, and mandate/delegation sign-offs all still work exactly as before: a name typed into a field, checked against a hardcoded list or a DB row's `ownerName`/`activatedBy`/etc., not against who's actually logged in. Wiring every one of those checks to the session instead is follow-up work, not done in this slice.
 
 ## Stack
 
@@ -65,6 +65,13 @@ payment-portal/
   src/app/api/requests/no-invoice/route.ts  # Phase 3: no-invoice request creation (manual entry)
   src/lib/delegation.ts         # Phase 3: owner delegation + CFO deputy activation/access checks
   src/app/delegations/page.tsx  # Phase 3: delegation + deputy admin screen
+  src/lib/auth.ts               # login sessions: signed cookie, magic-link tokens, Super Admin bootstrap
+  src/lib/users.ts              # user registry: invite, list, activate/deactivate
+  src/lib/userRoles.ts          # UserRole labels + "what this role can do" descriptions
+  src/lib/mailer.ts             # login-link email (Gmail SMTP) / console fallback
+  src/proxy.ts                  # session wall in front of every page and /api/* route
+  src/app/login/page.tsx        # email -> login link
+  src/app/users/page.tsx        # user registry admin screen (Super Admin only)
   src/app/                      # Next.js pages and API routes
   src/components/               # client components (upload form, request screen)
   scripts/generate-test-invoices.ts       # test PDF invoice generator
@@ -95,6 +102,8 @@ You'll need: **Node.js 22.13+** (pinned in `.node-version`; `pdfjs-dist` require
 
    The `S3_*` variables can be left empty — uploaded PDFs will then be saved straight to disk under `.data/uploads` (fine for trying it out locally, but **not suitable for Render** — its disk is ephemeral, see the deploy section).
 
+   Set `SESSION_SECRET` (any long random string, e.g. `openssl rand -hex 32`) and `SUPER_ADMIN_EMAIL` (any email — this is just your own bootstrap address, used to log in to this local copy) — both are required, the app refuses every page without them. The `GMAIL_*` variables can be left empty too: with no Gmail credentials, login links are printed to the terminal running `npm run dev` instead of emailed (see "Authentication & user roles" below).
+
 3. Apply migrations (creates the `payment_requests`, `request_events`, `beneficiaries`, `payment_instructions`, `bank_export_templates` and `cost_centres` tables, plus the append-only journal trigger):
 
    ```bash
@@ -115,7 +124,7 @@ You'll need: **Node.js 22.13+** (pinned in `.node-version`; `pdfjs-dist` require
    npm run dev
    ```
 
-   Open [http://localhost:3000](http://localhost:3000) — you'll see the invoice upload form and the list of requests.
+   Open [http://localhost:3000](http://localhost:3000) — it redirects to `/login`. Enter your `SUPER_ADMIN_EMAIL` address and click "Send me a login link"; with no Gmail credentials set, the link is printed to the terminal (`[mailer] ... login link for ...: http://localhost:3000/api/auth/verify?token=...`) — open it, and you're in as the Super Admin. From there, invite any other test users you need at `/users`.
 
 ### Walking through the scenario
 
@@ -228,6 +237,17 @@ Managed at `/delegations` (`src/lib/delegation.ts`). Two independent mechanisms,
 - **CFO deputy** (`cfo_deputy_activations`): one named deputy (`DEPUTY_CFO_NAME` in `src/lib/roles.ts`), activated only by the CEO or the CFO, in `STANDING` mode (always active) or `ABSENCE` mode (a dated window) — a reason is required either way. An active deputy passes every check that used to be CFO-only: CFO Decision, mandate creation's CFO sign-off, and mandate suspend/reactivate. Revoking sets `revokedAt` rather than deleting the row, so the activation history (and who approved what while it was active) stays on the record.
 - **What this leaves out**: `requests.delegated_from_id` (both parties are inferred from the actor name and the journal comment instead of a dedicated column), scoping a delegation to a subset of cost centres beyond "one, or all" (the design's one-row-per-cost-centre model), and the CFO console's "read-only outside an active window, reason shown on disabled buttons" presentation — here an inactive deputy simply gets the same 403 as anyone else unauthorized.
 
+## Authentication & user roles
+
+A real (if deliberately minimal) login, on top of everything above — added after the fact, so it gates *who can reach the app*, not yet *which action each role may take* (see the caveat under "What's here and what isn't").
+
+- **One Super Admin**, bootstrapped from the `SUPER_ADMIN_EMAIL` env var: the first time that address requests a login link, its account is created with the `SUPER_ADMIN` role. Every other account is created by a Super Admin, at `/users` — there is no self-service sign-up, and an email that was never invited gets a plain "hasn't been invited" error, nothing more.
+- **Login is a one-time emailed link, not a password** — nothing to hash, leak, reset or forget. Requesting one creates a single-use token (only its SHA-256 hash is ever stored; the raw token exists only in the emailed URL) that expires in 15 minutes; visiting the link sets a signed session cookie (HMAC-SHA256 over `SESSION_SECRET`, 30-day expiry).
+- **Emailing the link** goes through Gmail SMTP (`src/lib/mailer.ts`, `GMAIL_USER`/`GMAIL_APP_PASSWORD` — an [App Password](https://myaccount.google.com/apppasswords), not the account's real password). Leave both unset and the link is logged to the server console instead — the same env-optional-fallback pattern `src/lib/storage.ts` uses for S3.
+- **Roles** (`UserRole`: `SUPER_ADMIN`, `CEO`, `CFO`, `FINANCIAL_CONTROLLER`, `VENDOR_ADMINISTRATOR`, `BUDGET_OWNER`, `REQUESTER`) are assigned once at invite time and shown with a plain-language "what this role can do" table on `/users` itself. Deactivating a user (`/users`, no deleting) takes effect immediately — their existing session cookie stops authenticating on their very next request, since every request re-checks `active` in the database.
+- **Every page and every `/api/*` route** (`src/proxy.ts` — Next.js 16 renamed `middleware.ts` to `proxy.ts`) requires a signed-in session, except `/login` and the `/api/auth/*` endpoints it calls. `/users` and `/api/users/*` additionally require the `SUPER_ADMIN` role.
+- **What this leaves out**: no server-side session revocation list (a stolen cookie is valid until it expires or the account is deactivated — there's no "log out everywhere" button), no password at all (by design, not an oversight), and — the big one — none of the existing named-role checks described elsewhere in this README (Owner Approval, FC Review, Vendor Administrator verification, CFO Decision, mandate/delegation sign-offs, routing-config edits) read the session yet; they still trust whatever name was typed into the form. This login system is the wall around the building, not yet the lock on every door inside it.
+
 ## Setting up Supabase (Postgres + Storage as plain Postgres/S3)
 
 Only the free Supabase tier is needed.
@@ -264,6 +284,8 @@ The app talks to this bucket through the plain `@aws-sdk/client-s3` (see `src/li
 5. Environment variables:
    - `DATABASE_URL` — the connection string from Supabase (step 2 above). It must be available at start time, not just build time, since that's when migrations actually run.
    - `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` — from Supabase Storage (steps 3–5 above). **This is required on Render** — the free web service's disk is ephemeral and wiped on every deploy/restart; the local-disk fallback (used locally when these variables are unset) cannot persist files there.
+   - `SESSION_SECRET` — a long random string (`openssl rand -hex 32`), unique to this deploy. `SUPER_ADMIN_EMAIL` — the one real email that may bootstrap the Super Admin account on its first login.
+   - `GMAIL_USER` / `GMAIL_APP_PASSWORD` — **required on Render** for the same reason as `S3_*`: with no Gmail credentials, login links only ever reach the server's own console log, which nobody but you can read on a deployed instance, so nobody could actually log in.
 6. Save and deploy. Render will build the project, apply Prisma migrations against the Supabase database on start, and run `next start`.
 
 **If, after a successful deploy, the app crashes with an error like `The table 'public.payment_requests' does not exist`** — it means `DATABASE_URL` wasn't set (or pointed somewhere else) at the very first start, so migrations never ran. Check the environment variable and trigger a Manual Deploy again — `npm run start` will apply migrations on the next boot.

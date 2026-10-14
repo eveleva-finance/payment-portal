@@ -96,6 +96,19 @@ a:hover { text-decoration: underline; }
   letter-spacing: .03em;
 }
 
+.signed-in-as {
+  margin-top: auto;
+  padding: 12px 10px 4px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.signed-in-name { font-size: 13px; font-weight: 600; color: var(--text); }
+.signed-in-role { font-size: 11px; color: var(--muted); }
+.signed-in-as button { padding: 5px 10px; font-size: 12px; }
+
 .shell-main { flex: 1; min-width: 0; }
 
 .content {

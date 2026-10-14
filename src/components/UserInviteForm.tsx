@@ -1,0 +1,71 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import type { UserRole } from '@prisma/client';
+import { USER_ROLES, ROLE_LABELS } from '@/lib/userRoles';
+
+export default function UserInviteForm({ onSuccess }: { onSuccess?: () => void }) {
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
+  const [role, setRole] = useState<UserRole>('REQUESTER');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, name, role }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to invite this user');
+      setEmail('');
+      setName('');
+      setRole('REQUESTER');
+      router.refresh();
+      onSuccess?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit}>
+      {error && <div className="error-banner">{error}</div>}
+      <p className="hint">A login link is emailed to them right away — no password to set.</p>
+      <div className="row-2">
+        <div className="field-row">
+          <label htmlFor="ui-email">Email</label>
+          <input id="ui-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" />
+        </div>
+        <div className="field-row">
+          <label htmlFor="ui-name">Name</label>
+          <input id="ui-name" type="text" value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+      </div>
+      <div className="field-row">
+        <label htmlFor="ui-role">Role</label>
+        <select id="ui-role" value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
+          {USER_ROLES.map((r) => (
+            <option key={r} value={r}>
+              {ROLE_LABELS[r]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="actions">
+        <button type="submit" className="primary" disabled={busy}>
+          {busy ? 'Inviting…' : 'Invite user'}
+        </button>
+      </div>
+    </form>
+  );
+}

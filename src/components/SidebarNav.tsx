@@ -11,7 +11,7 @@ function navClass(pathname: string, href: string): string {
   return active ? 'nav-item active' : 'nav-item';
 }
 
-export default function SidebarNav() {
+export default function SidebarNav({ showUsersLink }: { showUsersLink: boolean }) {
   const pathname = usePathname();
   return (
     <nav className="sidebar-nav">
@@ -58,6 +58,16 @@ export default function SidebarNav() {
         </svg>
         Delegation
       </Link>
+      {showUsersLink && (
+        <Link href="/users" className={navClass(pathname, '/users')}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+            <circle cx="9" cy="8" r="3" stroke="currentColor" strokeWidth="1.6" />
+            <path d="M3.5 19c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            <path d="M16 7.5c1.4.3 2.5 1.4 2.5 3s-1.1 2.7-2.5 3M18.5 19c-.5-2-1.6-3.3-3-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
+          Users
+        </Link>
+      )}
       <span className="nav-item disabled" aria-disabled="true">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
           <path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z" stroke="currentColor" strokeWidth="1.6" />

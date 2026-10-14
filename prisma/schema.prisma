@@ -509,3 +509,51 @@ model CfoDeputyActivation {
 
   @@map("cfo_deputy_activations")
 }
+
+// Real user accounts + login, added on top of the named-string roles
+// above. One Super Admin (bootstrapped from SUPER_ADMIN_EMAIL, see
+// src/lib/auth.ts) invites every other user and assigns their one role;
+// nobody else can create a User row. Logging in is a one-time emailed
+// link, not a password (see LoginToken below) — nothing to hash, leak or
+// reset. This only gates who may reach the app and log in as whom; the
+// existing Route Handlers still take an actor name from the request body
+// rather than reading it from the session — wiring every action to
+// request.user instead is follow-up work, not done in this slice.
+enum UserRole {
+  SUPER_ADMIN
+  CEO
+  CFO
+  FINANCIAL_CONTROLLER
+  VENDOR_ADMINISTRATOR
+  BUDGET_OWNER
+  REQUESTER
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String
+  role      UserRole
+  active    Boolean  @default(true)
+  invitedBy String? // the inviting Super Admin's name, a snapshot not a relation
+  createdAt DateTime @default(now())
+
+  loginTokens LoginToken[]
+
+  @@map("users")
+}
+
+// A single-use, short-lived magic-link token. Only its SHA-256 hash is
+// stored — the raw token exists only in the emailed URL — so a database
+// read alone can never produce a usable login link.
+model LoginToken {
+  id         String    @id @default(uuid())
+  tokenHash  String    @unique
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@map("login_tokens")
+}

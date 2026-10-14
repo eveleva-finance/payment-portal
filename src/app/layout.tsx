@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { Public_Sans, JetBrains_Mono } from 'next/font/google';
 import ProvectusLogo from '@/components/ProvectusLogo';
 import SidebarNav from '@/components/SidebarNav';
+import SignedInAs from '@/components/SignedInAs';
+import { getCurrentUser } from '@/lib/auth';
 import './globals.css';
 
 const publicSans = Public_Sans({
@@ -23,21 +25,28 @@ export const metadata: Metadata = {
   description: 'Phase 1 demo: invoice upload, field extraction, confirmation, statuses through Approved',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const user = await getCurrentUser();
+
   return (
     <html lang="en" className={`${publicSans.variable} ${jetbrainsMono.variable}`}>
       <body>
-        <div className="shell">
-          <aside className="sidebar">
-            <div className="sidebar-logo">
-              <ProvectusLogo className="sidebar-logo-mark" />
+        {user ? (
+          <div className="shell">
+            <aside className="sidebar">
+              <div className="sidebar-logo">
+                <ProvectusLogo className="sidebar-logo-mark" />
+              </div>
+              <SidebarNav showUsersLink={user.role === 'SUPER_ADMIN'} />
+              <SignedInAs name={user.name} role={user.role} />
+            </aside>
+            <div className="shell-main">
+              <main className="content">{children}</main>
             </div>
-            <SidebarNav />
-          </aside>
-          <div className="shell-main">
-            <main className="content">{children}</main>
           </div>
-        </div>
+        ) : (
+          children
+        )}
       </body>
     </html>
   );
