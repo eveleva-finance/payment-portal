@@ -4,6 +4,7 @@ import { formatDateTime } from '@/lib/labels';
 import { ROLE_LABELS, ROLE_DESCRIPTIONS } from '@/lib/userRoles';
 import UserInviteModal from '@/components/UserInviteModal';
 import UserToggleActiveAction from '@/components/UserToggleActiveAction';
+import UserLoginLinkAction from '@/components/UserLoginLinkAction';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,7 +56,14 @@ export default async function UsersPage() {
                       {u.active ? 'Active' : 'Deactivated'}
                     </span>
                   </td>
-                  <td>{u.id !== me.id && <UserToggleActiveAction userId={u.id} active={u.active} />}</td>
+                  <td>
+                    {u.id !== me.id && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        {u.active && <UserLoginLinkAction userId={u.id} />}
+                        <UserToggleActiveAction userId={u.id} active={u.active} />
+                      </div>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

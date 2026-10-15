@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { UserRole } from '@prisma/client';
 import { USER_ROLES, ROLE_LABELS } from '@/lib/userRoles';
+import LoginLinkBox, { type LoginLinkInfo } from './LoginLinkBox';
 
 export default function UserInviteForm({ onSuccess }: { onSuccess?: () => void }) {
   const router = useRouter();
@@ -12,6 +13,7 @@ export default function UserInviteForm({ onSuccess }: { onSuccess?: () => void }
   const [role, setRole] = useState<UserRole>('REQUESTER');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [link, setLink] = useState<LoginLinkInfo | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -28,13 +30,33 @@ export default function UserInviteForm({ onSuccess }: { onSuccess?: () => void }
       setEmail('');
       setName('');
       setRole('REQUESTER');
+      setLink({ loginUrl: data.loginUrl, emailed: data.emailed, emailError: data.emailError });
       router.refresh();
-      onSuccess?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
       setBusy(false);
     }
+  }
+
+  if (link) {
+    return (
+      <div>
+        <LoginLinkBox info={link} />
+        <div className="actions">
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              setLink(null);
+              onSuccess?.();
+            }}
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (

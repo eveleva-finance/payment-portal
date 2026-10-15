@@ -159,14 +159,17 @@ async function maybeBootstrapSuperAdmin(emailLower: string) {
   });
 }
 
-export async function issueAndSendLoginLink(user: { id: string; email: string; name: string }, origin: string): Promise<void> {
+export async function createLoginLink(userId: string, origin: string): Promise<string> {
   const rawToken = randomBytes(32).toString('hex');
   const tokenHash = createHash('sha256').update(rawToken).digest('hex');
   await prisma.loginToken.create({
-    data: { tokenHash, userId: user.id, expiresAt: new Date(Date.now() + LOGIN_TOKEN_TTL_MS) },
+    data: { tokenHash, userId, expiresAt: new Date(Date.now() + LOGIN_TOKEN_TTL_MS) },
   });
+  return `${origin}/api/auth/verify?token=${rawToken}`;
+}
 
-  const loginUrl = `${origin}/api/auth/verify?token=${rawToken}`;
+export async function issueAndSendLoginLink(user: { id: string; email: string; name: string }, origin: string): Promise<void> {
+  const loginUrl = await createLoginLink(user.id, origin);
   await sendLoginLinkEmail(user.email, user.name, loginUrl);
 }
 
@@ -211,13 +214,43 @@ export async function verifyLoginToken(rawToken: string): Promise<CurrentUser> {
 // email addresses exist.
 export async function loginWithPassword(emailRaw: string, password: string): Promise<CurrentUser> {
   const emailLower = normalizeEmail(emailRaw);
-  const user = await prisma.user.findUnique({ where: { email: emailLower } });
+  let user = await prisma.user.findUnique({ where: { email: emailLower } });
+
+  if (!user?.passwordHash) {
+    const bootstrapped = await maybeBootstrapSuperAdminWithPassword(emailLower, password, user);
+    if (bootstrapped) user = bootstrapped;
+  }
 
   if (!user || !user.active || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
     throw new AuthInputError('Invalid email or password');
   }
 
   return { id: user.id, email: user.email, name: user.name, role: user.role };
+}
+
+// Email-free way in for the first Super Admin: SUPER_ADMIN_EMAIL plus
+// SUPER_ADMIN_PASSWORD (both env vars) sign in directly, so getting the
+// portal running never depends on outbound email working. It only applies
+// while that account has no password of its own — the env password
+// becomes its first password, and once it's changed at /account the env
+// value stops working.
+async function maybeBootstrapSuperAdminWithPassword(
+  emailLower: string,
+  password: string,
+  existing: Awaited<ReturnType<typeof prisma.user.findUnique>>
+) {
+  const bootstrapEmail = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
+  const bootstrapPassword = process.env.SUPER_ADMIN_PASSWORD;
+  if (!bootstrapEmail || !bootstrapPassword || emailLower !== bootstrapEmail) return null;
+
+  const given = createHash('sha256').update(password).digest();
+  const expected = createHash('sha256').update(bootstrapPassword).digest();
+  if (!timingSafeEqual(given, expected)) return null;
+
+  const user = existing ?? (await maybeBootstrapSuperAdmin(emailLower));
+  if (!user || user.role !== 'SUPER_ADMIN' || user.passwordHash) return null;
+
+  return prisma.user.update({ where: { id: user.id }, data: { passwordHash: hashPassword(bootstrapPassword) } });
 }
 
 const MIN_PASSWORD_LENGTH = 8;

@@ -4,8 +4,29 @@
 
 import type { User, UserRole } from '@prisma/client';
 import { prisma } from './db';
-import { issueAndSendLoginLink } from './auth';
+import { createLoginLink } from './auth';
+import { sendLoginLinkEmail, MailerError } from './mailer';
 import { USER_ROLES } from './userRoles';
+
+// The link is always handed back to the inviting Super Admin as well, so
+// onboarding never hinges on outbound email: if the email fails, they copy
+// the link and send it themselves.
+export interface LoginLinkResult {
+  loginUrl: string;
+  emailed: boolean;
+  emailError: string | null;
+}
+
+async function issueLink(user: { id: string; email: string; name: string }, origin: string): Promise<LoginLinkResult> {
+  const loginUrl = await createLoginLink(user.id, origin);
+  try {
+    await sendLoginLinkEmail(user.email, user.name, loginUrl);
+    return { loginUrl, emailed: true, emailError: null };
+  } catch (err) {
+    if (err instanceof MailerError) return { loginUrl, emailed: false, emailError: err.message };
+    throw err;
+  }
+}
 
 export class UserInputError extends Error {}
 
@@ -19,7 +40,7 @@ export async function inviteUser(
   role: string,
   invitedByName: string,
   origin: string
-): Promise<User> {
+): Promise<{ user: User } & LoginLinkResult> {
   const email = emailRaw.trim().toLowerCase();
   const name = nameRaw.trim();
 
@@ -34,8 +55,14 @@ export async function inviteUser(
     data: { email, name, role: role as UserRole, active: true, invitedBy: invitedByName },
   });
 
-  await issueAndSendLoginLink(user, origin);
-  return user;
+  return { user, ...(await issueLink(user, origin)) };
+}
+
+export async function newLoginLinkFor(id: string, origin: string): Promise<LoginLinkResult> {
+  const user = await prisma.user.findUnique({ where: { id } });
+  if (!user) throw new UserInputError('User not found');
+  if (!user.active) throw new UserInputError('Reactivate this user before sending them a login link');
+  return issueLink(user, origin);
 }
 
 export async function setUserActive(id: string, active: boolean): Promise<User> {
