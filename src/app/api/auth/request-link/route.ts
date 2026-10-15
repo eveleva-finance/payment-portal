@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requestLoginLink, AuthInputError } from '@/lib/auth';
+import { MailerError } from '@/lib/mailer';
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
@@ -15,6 +16,9 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     if (err instanceof AuthInputError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
+    }
+    if (err instanceof MailerError) {
+      return NextResponse.json({ error: err.message }, { status: 502 });
     }
     throw err;
   }

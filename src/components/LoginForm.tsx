@@ -11,37 +11,26 @@ export default function LoginForm({ initialError }: { initialError?: string }) {
   const [error, setError] = useState<string | null>(initialError ?? null);
   const [sent, setSent] = useState(false);
 
-  async function handlePasswordLogin(e: React.FormEvent) {
+  const usePassword = password.length > 0;
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setBusy(true);
     try {
-      const res = await fetch('/api/auth/login-password', {
+      const res = await fetch(usePassword ? '/api/auth/login-password' : '/api/auth/request-link', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify(usePassword ? { email, password } : { email }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to log in');
-      router.push('/');
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-      setBusy(false);
-    }
-  }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
 
-  async function handleRequestLink() {
-    setError(null);
-    setBusy(true);
-    try {
-      const res = await fetch('/api/auth/request-link', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to send the login link');
+      if (usePassword) {
+        router.push('/');
+        router.refresh();
+        return;
+      }
       setSent(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
@@ -59,7 +48,7 @@ export default function LoginForm({ initialError }: { initialError?: string }) {
   }
 
   return (
-    <form onSubmit={handlePasswordLogin}>
+    <form onSubmit={handleSubmit}>
       {error && <div className="error-banner">{error}</div>}
       <div className="field-row">
         <label htmlFor="login-email">Email</label>
@@ -69,11 +58,12 @@ export default function LoginForm({ initialError }: { initialError?: string }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@company.com"
+          autoComplete="email"
           autoFocus
         />
       </div>
       <div className="field-row">
-        <label htmlFor="login-password">Password (optional — leave blank to use a login link instead)</label>
+        <label htmlFor="login-password">Password — only if you&apos;ve already set one at /account</label>
         <input
           id="login-password"
           type="password"
@@ -83,13 +73,11 @@ export default function LoginForm({ initialError }: { initialError?: string }) {
         />
       </div>
       <div className="actions">
-        <button type="submit" className="primary" disabled={busy || !email || !password}>
-          {busy ? '…' : 'Log in'}
-        </button>
-        <button type="button" className="secondary" disabled={busy || !email} onClick={handleRequestLink}>
-          {busy ? '…' : 'Send me a login link'}
+        <button type="submit" className="primary" disabled={busy || !email}>
+          {busy ? 'Please wait…' : usePassword ? 'Log in' : 'Send me a login link'}
         </button>
       </div>
+      <p className="hint">First time here? Leave the password empty — you&apos;ll get a one-time link by email.</p>
     </form>
   );
 }

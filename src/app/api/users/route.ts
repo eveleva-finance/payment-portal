@@ -3,6 +3,7 @@ export const runtime = 'nodejs';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireApiRole, AuthError } from '@/lib/auth';
 import { listUsers, inviteUser, UserInputError } from '@/lib/users';
+import { MailerError } from '@/lib/mailer';
 
 export async function GET() {
   try {
@@ -33,6 +34,9 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     if (err instanceof AuthError) return NextResponse.json({ error: err.message }, { status: err.status });
     if (err instanceof UserInputError) return NextResponse.json({ error: err.message }, { status: 400 });
+    if (err instanceof MailerError) {
+      return NextResponse.json({ error: `User was created, but ${err.message}` }, { status: 502 });
+    }
     throw err;
   }
 }
