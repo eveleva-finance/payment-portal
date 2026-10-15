@@ -12,7 +12,7 @@ export default function UserInviteModal() {
         + Invite user
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="Invite a user">
-        <UserInviteForm onSuccess={() => setOpen(false)} />
+        {open && <UserInviteForm onSuccess={() => setOpen(false)} />}
       </Modal>
     </>
   );

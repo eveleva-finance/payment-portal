@@ -38,7 +38,9 @@ export async function sendLoginLinkEmail(to: string, name: string, loginUrl: str
     // The link is still logged so an admin can hand it over manually while
     // the Gmail credentials are being fixed.
     console.error(`[mailer] Failed to send login link to ${to}:`, err, `\nLink: ${loginUrl}`);
-    throw new MailerError('Could not send the login email. Check GMAIL_USER / GMAIL_APP_PASSWORD and the server logs.');
+    const code = (err as { code?: string; responseCode?: number }).code ?? 'unknown';
+    const reason = (err as { response?: string }).response ?? (err instanceof Error ? err.message : String(err));
+    throw new MailerError(`Could not send the login email (${code}: ${reason}).`);
   }
 }
 
