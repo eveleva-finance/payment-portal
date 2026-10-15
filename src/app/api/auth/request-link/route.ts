@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { appOrigin } from '@/lib/appUrl';
 import { requestLoginLink, AuthInputError } from '@/lib/auth';
 import { MailerError } from '@/lib/mailer';
 
@@ -11,7 +12,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    await requestLoginLink(body.email, new URL(req.url).origin);
+    await requestLoginLink(body.email, appOrigin(req));
     return NextResponse.json({ ok: true });
   } catch (err) {
     if (err instanceof AuthInputError) {
