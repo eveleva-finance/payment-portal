@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { appOrigin } from '@/lib/appUrl';
 import { requireApiRole, AuthError } from '@/lib/auth';
 import { newLoginLinkFor, UserInputError } from '@/lib/users';
 
@@ -10,7 +11,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     await requireApiRole('SUPER_ADMIN');
     const { id } = await params;
-    const result = await newLoginLinkFor(id, new URL(req.url).origin);
+    const result = await newLoginLinkFor(id, appOrigin(req));
     return NextResponse.json(result);
   } catch (err) {
     if (err instanceof AuthError) return NextResponse.json({ error: err.message }, { status: err.status });

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { appOrigin } from '@/lib/appUrl';
 import { requireApiRole, AuthError } from '@/lib/auth';
 import { listUsers, inviteUser, UserInputError } from '@/lib/users';
 
@@ -27,7 +28,7 @@ export async function POST(req: NextRequest) {
       typeof body.name === 'string' ? body.name : '',
       typeof body.role === 'string' ? body.role : '',
       actor.name,
-      new URL(req.url).origin
+      appOrigin(req)
     );
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
