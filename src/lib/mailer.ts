@@ -15,6 +15,11 @@ const transporter = useGmail
   ? nodemailer.createTransport({
       service: 'gmail',
       auth: { user: gmailUser, pass: gmailAppPassword },
+      // Without these, a blocked or silently dropped SMTP connection waits
+      // on the OS TCP timeout (minutes) and the login button just spins.
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
     })
   : null;
 
@@ -27,8 +32,17 @@ export async function sendLoginLinkEmail(to: string, name: string, loginUrl: str
     return;
   }
 
-  await transporter.sendMail({ from: gmailUser, to, subject, text });
+  try {
+    await transporter.sendMail({ from: gmailUser, to, subject, text });
+  } catch (err) {
+    // The link is still logged so an admin can hand it over manually while
+    // the Gmail credentials are being fixed.
+    console.error(`[mailer] Failed to send login link to ${to}:`, err, `\nLink: ${loginUrl}`);
+    throw new MailerError('Could not send the login email. Check GMAIL_USER / GMAIL_APP_PASSWORD and the server logs.');
+  }
 }
+
+export class MailerError extends Error {}
 
 export function mailerBackend(): 'gmail-smtp' | 'console' {
   return useGmail ? 'gmail-smtp' : 'console';
