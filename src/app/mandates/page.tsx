@@ -3,14 +3,30 @@ import { listMandates } from '@/lib/mandateMatch';
 import { formatMoney, formatDate, formatDateTime } from '@/lib/labels';
 import MandateCreateModal from '@/components/MandateCreateModal';
 import MandateStatusAction from '@/components/MandateStatusAction';
+import { requireUser } from '@/lib/auth';
+import { ownerApprovalRight, canActAsCfo } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
 
+const STATUS_PILL = {
+  PENDING_CFO: { label: 'Waiting for CFO', className: 'status-CFO_DECISION' },
+  ACTIVE: { label: 'Active', className: 'status-APPROVED' },
+  SUSPENDED: { label: 'Suspended', className: 'status-REJECTED' },
+} as const;
+
 export default async function MandatesPage() {
-  const [mandates, activeCostCentres] = await Promise.all([
+  const me = await requireUser();
+  const [mandates, activeCostCentres, isCfo] = await Promise.all([
     listMandates(),
     prisma.costCentre.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
+    canActAsCfo(me),
   ]);
+  // A mandate is created by the budget owner of its cost centre (or their
+  // delegate) — offer only the cost centres this user may sign for.
+  const ownCostCentres = [];
+  for (const cc of activeCostCentres) {
+    if ((await ownerApprovalRight(me, cc)).allowed) ownCostCentres.push(cc);
+  }
 
   return (
     <>
@@ -25,9 +41,13 @@ export default async function MandatesPage() {
       <section className="panel">
         <div className="panel-head">
           <h2>All mandates</h2>
-          <MandateCreateModal
-            costCentres={activeCostCentres.map((cc) => ({ id: cc.id, name: cc.name, ownerName: cc.ownerName }))}
-          />
+          {ownCostCentres.length ? (
+            <MandateCreateModal
+              costCentres={ownCostCentres.map((cc) => ({ id: cc.id, name: cc.name, ownerName: cc.ownerName }))}
+            />
+          ) : (
+            <span className="hint">Only a cost centre&apos;s budget owner (or their delegate) can create one.</span>
+          )}
         </div>
         {mandates.length === 0 ? (
           <div className="empty-state">No mandates yet — create one.</div>
@@ -62,18 +82,14 @@ export default async function MandatesPage() {
                     {formatDate(m.validFrom)} – {formatDate(m.validTo)}
                   </td>
                   <td className="muted">
-                    {m.ownerApprovedBy} / {m.cfoApprovedBy}
+                    {m.ownerApprovedBy} / {m.cfoApprovedBy ?? '—'}
                     <br />
                     {formatDateTime(m.ownerApprovedAt)}
                   </td>
                   <td>
-                    <span className={`status-pill ${m.status === 'ACTIVE' ? 'status-APPROVED' : 'status-REJECTED'}`}>
-                      {m.status === 'ACTIVE' ? 'Active' : 'Suspended'}
-                    </span>
+                    <span className={`status-pill ${STATUS_PILL[m.status].className}`}>{STATUS_PILL[m.status].label}</span>
                   </td>
-                  <td>
-                    <MandateStatusAction mandateId={m.id} status={m.status} />
-                  </td>
+                  <td>{isCfo && <MandateStatusAction mandateId={m.id} status={m.status} />}</td>
                 </tr>
               ))}
             </tbody>

@@ -1,43 +1,35 @@
 // §3 `delegations` / §7 "Delegation" and "The Deputy CFO sees the same
 // console": two distinct standing-in mechanisms —
-//  - a budget owner delegating their cost centre(s) to someone else for a
-//    date range (self-service: only the owner can set up their own
-//    delegation);
-//  - the CEO/CFO activating the one named Deputy CFO, either standing
-//    (always) or for a dated absence window.
+//  - a budget owner delegating their cost centre(s) to another user for a
+//    date range (self-service: the signed-in owner sets up their own);
+//  - the CEO/CFO activating the Deputy CFO, either standing (always) or
+//    for a dated absence window. Any user with the Deputy CFO role may act
+//    while an activation is open — this demo has no per-deputy activation.
 // Neither changes who shows up as the acting party on a request — the
-// delegate's/deputy's own name is still recorded as the event's actor,
-// same as every other role in this demo; these functions only decide
-// whether that name is allowed to act.
+// delegate's/deputy's own name is recorded as the event's actor.
 
 import type { CostCentre } from '@prisma/client';
+import type { CurrentUser } from './auth';
 import { prisma } from './db';
-import { isCfo, DEPUTY_CFO_NAME, isRoutingConfigEditor } from './roles';
 
 export class DelegationInputError extends Error {}
 
 export interface CreateOwnerDelegationInput {
-  fromOwnerName: string;
-  toName: string;
-  costCentreId: string; // empty string = every cost centre fromOwnerName owns
+  toUserId: string;
+  costCentreId: string; // empty string = every cost centre the owner owns
   startsOn: string;
   endsOn: string;
-  createdBy: string;
 }
 
-export async function createOwnerDelegation(input: CreateOwnerDelegationInput) {
-  const fromOwnerName = input.fromOwnerName.trim();
-  if (!fromOwnerName) throw new DelegationInputError("Enter the budget owner's name");
-  const toName = input.toName.trim();
-  if (!toName) throw new DelegationInputError("Enter the delegate's name");
+export async function createOwnerDelegation(owner: CurrentUser, input: CreateOwnerDelegationInput) {
+  if (owner.role !== 'BUDGET_OWNER') {
+    throw new DelegationInputError('Only a Budget Owner may delegate their cost centres');
+  }
+  const fromOwnerName = owner.name;
 
-  const createdBy = input.createdBy.trim();
-  if (createdBy.toLowerCase() !== fromOwnerName.toLowerCase()) {
-    throw new DelegationInputError('Only the budget owner themselves may set up their own delegation');
-  }
-  if (toName.toLowerCase() === fromOwnerName.toLowerCase()) {
-    throw new DelegationInputError('Select a delegate other than yourself');
-  }
+  const delegate = input.toUserId ? await prisma.user.findUnique({ where: { id: input.toUserId } }) : null;
+  if (!delegate || !delegate.active) throw new DelegationInputError('Select an active user to delegate to');
+  if (delegate.id === owner.id) throw new DelegationInputError('Select a delegate other than yourself');
 
   const costCentreId = input.costCentreId.trim() || null;
   let costCentre: CostCentre | null = null;
@@ -45,11 +37,13 @@ export async function createOwnerDelegation(input: CreateOwnerDelegationInput) {
     costCentre = await prisma.costCentre.findUnique({ where: { id: costCentreId } });
     if (!costCentre || !costCentre.active) throw new DelegationInputError('Select a valid, active cost centre');
     if (costCentre.ownerName.toLowerCase() !== fromOwnerName.toLowerCase()) {
-      throw new DelegationInputError(`${fromOwnerName} does not own ${costCentre.name}`);
+      throw new DelegationInputError(`You do not own ${costCentre.name}`);
     }
   } else {
-    const owned = await prisma.costCentre.findFirst({ where: { ownerName: fromOwnerName, active: true } });
-    if (!owned) throw new DelegationInputError(`"${fromOwnerName}" is not the owner of any active cost centre`);
+    const owned = await prisma.costCentre.findFirst({
+      where: { ownerName: { equals: fromOwnerName, mode: 'insensitive' }, active: true },
+    });
+    if (!owned) throw new DelegationInputError('You are not the owner of any active cost centre');
   }
 
   const startsOn = input.startsOn ? new Date(input.startsOn) : null;
@@ -59,7 +53,7 @@ export async function createOwnerDelegation(input: CreateOwnerDelegationInput) {
   if (startsOn > endsOn) throw new DelegationInputError('Start date must be on or before the end date');
 
   return prisma.ownerDelegation.create({
-    data: { fromOwnerName, toName, costCentreId, startsOn, endsOn, createdBy },
+    data: { fromOwnerName, toName: delegate.name, costCentreId, startsOn, endsOn, createdBy: owner.name },
   });
 }
 
@@ -89,16 +83,19 @@ export interface CreateCfoDeputyActivationInput {
   mode: 'STANDING' | 'ABSENCE';
   startsOn: string; // required for ABSENCE
   endsOn: string; // required for ABSENCE
-  activatedBy: string;
   reason: string;
 }
 
-// §7: "a dated window the CFO or CEO opens."
-export async function createCfoDeputyActivation(input: CreateCfoDeputyActivationInput) {
-  const activatedBy = input.activatedBy.trim();
-  if (!isRoutingConfigEditor(activatedBy)) {
-    throw new DelegationInputError(`Only the CEO or the CFO may activate the deputy`);
+function assertCeoOrCfo(user: CurrentUser, action: string) {
+  if (user.role !== 'CEO' && user.role !== 'CFO') {
+    throw new DelegationInputError(`Only the CEO or the CFO may ${action} the deputy`);
   }
+}
+
+// §7: "a dated window the CFO or CEO opens."
+export async function createCfoDeputyActivation(user: CurrentUser, input: CreateCfoDeputyActivationInput) {
+  assertCeoOrCfo(user, 'activate');
+  const activatedBy = user.name;
   const reason = input.reason.trim();
   if (!reason) throw new DelegationInputError('A reason is required to activate the deputy');
 
@@ -122,11 +119,8 @@ export async function createCfoDeputyActivation(input: CreateCfoDeputyActivation
   });
 }
 
-export async function revokeCfoDeputyActivation(id: string, actor: string) {
-  const trimmed = actor.trim();
-  if (!isRoutingConfigEditor(trimmed)) {
-    throw new DelegationInputError('Only the CEO or the CFO may revoke the deputy');
-  }
+export async function revokeCfoDeputyActivation(id: string, user: CurrentUser) {
+  assertCeoOrCfo(user, 'revoke');
   const activation = await prisma.cfoDeputyActivation.findUnique({ where: { id } });
   if (!activation) throw new DelegationInputError('Activation not found');
   return prisma.cfoDeputyActivation.update({ where: { id }, data: { revokedAt: new Date() } });
@@ -136,8 +130,7 @@ export function listCfoDeputyActivations() {
   return prisma.cfoDeputyActivation.findMany({ orderBy: { createdAt: 'desc' } });
 }
 
-export async function isActiveCfoDeputy(actorName: string, today: Date = new Date()): Promise<boolean> {
-  if (actorName.trim().toLowerCase() !== DEPUTY_CFO_NAME.toLowerCase()) return false;
+export async function isCfoDeputyActive(today: Date = new Date()): Promise<boolean> {
   const active = await prisma.cfoDeputyActivation.findFirst({
     where: {
       revokedAt: null,
@@ -145,10 +138,4 @@ export async function isActiveCfoDeputy(actorName: string, today: Date = new Dat
     },
   });
   return !!active;
-}
-
-// Used everywhere `isCfo` alone used to gate an action — the CFO's own
-// authority and an activated deputy's are interchangeable, per §7.
-export async function isCfoOrActiveDeputy(actorName: string): Promise<boolean> {
-  return isCfo(actorName) || (await isActiveCfoDeputy(actorName));
 }

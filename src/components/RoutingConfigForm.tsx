@@ -55,12 +55,11 @@ function parseInputString(type: ConfigValueType, raw: string): unknown {
   }
 }
 
-export default function RoutingConfigForm({ config }: { config: ConfigRow[] }) {
+export default function RoutingConfigForm({ config, canEdit }: { config: ConfigRow[]; canEdit: boolean }) {
   const router = useRouter();
   const [values, setValues] = useState<Record<string, string>>(
     Object.fromEntries(config.map((row) => [row.key, toInputString(row.type, row.value)]))
   );
-  const [actor, setActor] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,7 +89,7 @@ export default function RoutingConfigForm({ config }: { config: ConfigRow[] }) {
       const res = await fetch('/api/routing-config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ actor, reason, changes }),
+        body: JSON.stringify({ reason, changes }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save changes');
@@ -127,6 +126,7 @@ export default function RoutingConfigForm({ config }: { config: ConfigRow[] }) {
               <td>
                 <input
                   type="text"
+                  disabled={!canEdit}
                   value={values[row.key]}
                   onChange={(e) => setValues((prev) => ({ ...prev, [row.key]: e.target.value }))}
                 />
@@ -146,21 +146,21 @@ export default function RoutingConfigForm({ config }: { config: ConfigRow[] }) {
           ))}
         </tbody>
       </table>
-      <div className="row-2">
-        <div className="field-row">
-          <label htmlFor="rc-actor">Changed by (CEO or CFO)</label>
-          <input id="rc-actor" type="text" value={actor} onChange={(e) => setActor(e.target.value)} placeholder="e.g. Dana Whitfield" />
-        </div>
-        <div className="field-row">
-          <label htmlFor="rc-reason">Reason (required)</label>
-          <input id="rc-reason" type="text" value={reason} onChange={(e) => setReason(e.target.value)} />
-        </div>
-      </div>
-      <div className="actions">
-        <button type="submit" className="primary" disabled={busy}>
-          {busy ? 'Saving…' : 'Save changes'}
-        </button>
-      </div>
+      {canEdit ? (
+        <>
+          <div className="field-row">
+            <label htmlFor="rc-reason">Reason (required)</label>
+            <input id="rc-reason" type="text" value={reason} onChange={(e) => setReason(e.target.value)} />
+          </div>
+          <div className="actions">
+            <button type="submit" className="primary" disabled={busy}>
+              {busy ? 'Saving…' : 'Save changes'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <p className="hint">Read-only — only the CEO or the CFO can change these values.</p>
+      )}
     </form>
   );
 }

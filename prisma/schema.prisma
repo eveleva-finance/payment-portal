@@ -74,6 +74,9 @@ enum MandatePeriodicity {
 }
 
 enum MandateStatus {
+  // Created and signed by the cost centre's budget owner, waiting for the
+  // CFO's sign-off — never matched until it becomes ACTIVE.
+  PENDING_CFO
   ACTIVE
   SUSPENDED
   // no EXPIRED/SUPERSEDED — see the Mandate model's own comment.
@@ -142,10 +145,13 @@ model PaymentRequest {
 
   // Phase 3 (demo slice): which department's budget this request draws
   // on, set by the requester at confirmation (see src/app/cost-centres).
-  // Not yet required, and not yet gated on the owner's approval — see
-  // README.md's "Cost centres" section for what's still missing.
+  // Required at confirmation; its owner approves at OWNER_APPROVAL.
   costCentreId String?
   costCentre   CostCentre? @relation(fields: [costCentreId], references: [id])
+  // §5 "An unmapped cost centre never strands a request": set at
+  // confirmation when no active Budget Owner user owns the cost centre —
+  // the request skips Owner Approval and this flag forces a CFO approval.
+  ownerUnmapped Boolean @default(false)
 
   // §5 stage 3: set when the FC passes the request on and a trigger fires
   // (see src/lib/cfoTrigger.ts). cfoTriggerReasons records which signals
@@ -414,8 +420,8 @@ model Mandate {
 
   ownerApprovedBy String
   ownerApprovedAt DateTime
-  cfoApprovedBy   String
-  cfoApprovedAt   DateTime
+  cfoApprovedBy   String? // null while PENDING_CFO
+  cfoApprovedAt   DateTime?
   // the contract or schedule the approval rests on, described in free text
   // rather than an uploaded document — this demo has no evidence-upload
   // flow anywhere yet (see the beneficiary registry's own disclosed gap).
@@ -510,19 +516,19 @@ model CfoDeputyActivation {
   @@map("cfo_deputy_activations")
 }
 
-// Real user accounts + login, added on top of the named-string roles
-// above. One Super Admin (bootstrapped from SUPER_ADMIN_EMAIL, see
-// src/lib/auth.ts) invites every other user and assigns their one role;
-// nobody else can create a User row. Logging in is a one-time emailed
-// link, not a password (see LoginToken below) — nothing to hash, leak or
-// reset. This only gates who may reach the app and log in as whom; the
-// existing Route Handlers still take an actor name from the request body
-// rather than reading it from the session — wiring every action to
-// request.user instead is follow-up work, not done in this slice.
+// Real user accounts + login. One Super Admin (bootstrapped from
+// SUPER_ADMIN_EMAIL, see src/lib/auth.ts) invites every other user and
+// assigns their one role; nobody else can create a User row. Every action
+// is taken as the signed-in user and checked against their role (see
+// src/lib/permissions.ts). Simplification: the rest of the schema still
+// refers to people by name (requesterName, CostCentre.ownerName, event
+// actors...) rather than by user id, so user names are kept unique
+// (src/lib/users.ts) — a name identifies exactly one account.
 enum UserRole {
   SUPER_ADMIN
   CEO
   CFO
+  DEPUTY_CFO
   FINANCIAL_CONTROLLER
   VENDOR_ADMINISTRATOR
   BUDGET_OWNER

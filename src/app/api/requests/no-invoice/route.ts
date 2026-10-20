@@ -5,6 +5,7 @@ import { randomUUID } from 'crypto';
 import { prisma } from '@/lib/db';
 import { transition, appendEvent } from '@/lib/statemachine';
 import { findNoInvoiceReason } from '@/lib/noInvoiceReasons';
+import { getCurrentUser } from '@/lib/auth';
 
 // §9a "The no-invoice route": no file, no extraction — the draft opens
 // empty and the requester fills in every field by hand on the same
@@ -13,10 +14,13 @@ import { findNoInvoiceReason } from '@/lib/noInvoiceReasons';
 // raised past the cap after the reason was chosen is returned to the
 // requester").
 export async function POST(req: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+
   const body = await req.json().catch(() => null);
   if (!body) return NextResponse.json({ error: 'Malformed request body' }, { status: 400 });
 
-  const requesterName = (typeof body.requesterName === 'string' && body.requesterName.trim()) || 'Demo Requester';
+  const requesterName = user.name;
   const reasonCode = typeof body.reasonCode === 'string' ? body.reasonCode : '';
   const reason = findNoInvoiceReason(reasonCode);
   if (!reason) {

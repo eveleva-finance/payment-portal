@@ -1,17 +1,27 @@
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/db';
 import { getConfigValue } from '@/lib/routingConfig';
+import { requireUser } from '@/lib/auth';
+import {
+  isRequesterOf,
+  ownerApprovalRight,
+  isFinancialController,
+  canVerifyBeneficiary,
+  canActAsCfo,
+} from '@/lib/permissions';
 import RequestDetail, {
   type SerializedRequest,
   type SerializedEvent,
   type SerializedCostCentre,
+  type ViewerRights,
 } from '@/components/RequestDetail';
 
 export const dynamic = 'force-dynamic';
 
 export default async function RequestPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [request, activeCostCentres, vendorTwoVerifierThresholdUsd] = await Promise.all([
+  const me = await requireUser();
+  const [request, activeCostCentres, vendorTwoVerifierThresholdUsd, budgetOwners] = await Promise.all([
     prisma.paymentRequest.findUnique({
       where: { id },
       include: {
@@ -24,14 +34,30 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     }),
     prisma.costCentre.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
     getConfigValue<number>('vendor_two_verifier_threshold_usd'),
+    prisma.user.findMany({ where: { role: 'BUDGET_OWNER', active: true }, select: { name: true } }),
   ]);
   if (!request) notFound();
 
+  const ownerNames = new Set(budgetOwners.map((u) => u.name.toLowerCase()));
   const costCentres: SerializedCostCentre[] = activeCostCentres.map((cc) => ({
     id: cc.id,
     name: cc.name,
     ownerName: cc.ownerName,
+    ownerMapped: ownerNames.has(cc.ownerName.toLowerCase()),
   }));
+
+  const ownerRight = request.costCentre
+    ? await ownerApprovalRight(me, request.costCentre)
+    : { allowed: false, asDelegate: false };
+  const viewer: ViewerRights = {
+    name: me.name,
+    canConfirm: isRequesterOf(me, request),
+    canOwnerReview: ownerRight.allowed,
+    ownerReviewAsDelegate: ownerRight.asDelegate,
+    canFcReview: isFinancialController(me),
+    canVerify: canVerifyBeneficiary(me, request),
+    canCfoDecide: await canActAsCfo(me),
+  };
 
   const events: SerializedEvent[] = request.events.map((e) => ({
     id: e.id.toString(),
@@ -117,6 +143,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
       request={serialized}
       costCentres={costCentres}
       vendorTwoVerifierThresholdUsd={vendorTwoVerifierThresholdUsd}
+      viewer={viewer}
     />
   );
 }

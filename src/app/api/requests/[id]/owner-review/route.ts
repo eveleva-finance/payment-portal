@@ -3,7 +3,8 @@ export const runtime = 'nodejs';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { transition, TransitionError } from '@/lib/statemachine';
-import { findActiveOwnerDelegate } from '@/lib/delegation';
+import { getCurrentUser } from '@/lib/auth';
+import { ownerApprovalRight } from '@/lib/permissions';
 import type { RequestStatus } from '@prisma/client';
 
 type Action = 'approve' | 'reject' | 'return';
@@ -27,6 +28,8 @@ const EVENT_TYPE: Record<Action, string> = {
 // their place — see src/lib/delegation.ts.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
   const body = await req.json().catch(() => null);
   const action = body?.action as Action | undefined;
   if (!action || !TARGET[action]) {
@@ -53,13 +56,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'This request has no cost centre to approve against' }, { status: 409 });
   }
 
-  const actor = typeof body?.actor === 'string' ? body.actor.trim() : '';
-  if (!actor) {
-    return NextResponse.json({ error: "Enter the budget owner's name" }, { status: 400 });
-  }
-  const isOwner = actor.toLowerCase() === current.costCentre.ownerName.toLowerCase();
-  const delegation = isOwner ? null : await findActiveOwnerDelegate(current.costCentre, actor);
-  if (!isOwner && !delegation) {
+  const actor = user.name;
+  const right = await ownerApprovalRight(user, current.costCentre);
+  if (!right.allowed) {
     return NextResponse.json(
       {
         error: `Only ${current.costCentre.ownerName}, the budget owner for ${current.costCentre.name} (or an active delegate), may act on this request`,
@@ -76,7 +75,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       eventType: EVENT_TYPE[action],
       comment:
         (comment || (action === 'approve' ? 'Budget owner approved the request' : '')) +
-        (delegation ? ` (acting as delegate for ${current.costCentre.ownerName})` : ''),
+        (right.asDelegate ? ` (acting as delegate for ${current.costCentre.ownerName})` : ''),
       data: action === 'reject' ? { rejectReason: comment } : undefined,
     });
 

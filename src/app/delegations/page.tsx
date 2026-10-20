@@ -4,15 +4,26 @@ import { formatDate, formatDateTime } from '@/lib/labels';
 import OwnerDelegationCreateModal from '@/components/OwnerDelegationCreateModal';
 import CfoDeputyActivateModal from '@/components/CfoDeputyActivateModal';
 import CfoDeputyRevokeAction from '@/components/CfoDeputyRevokeAction';
+import { requireUser } from '@/lib/auth';
+import { isCeoOrCfo, sameName } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function DelegationsPage() {
-  const [ownerDelegations, cfoActivations, activeCostCentres] = await Promise.all([
+  const me = await requireUser();
+  const [ownerDelegations, cfoActivations, activeCostCentres, otherUsers] = await Promise.all([
     listOwnerDelegations(),
     listCfoDeputyActivations(),
     prisma.costCentre.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
+    prisma.user.findMany({
+      where: { active: true, id: { not: me.id }, role: { not: 'SUPER_ADMIN' } },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true },
+    }),
   ]);
+  const myCostCentres =
+    me.role === 'BUDGET_OWNER' ? activeCostCentres.filter((cc) => sameName(cc.ownerName, me.name)) : [];
+  const canManageDeputy = isCeoOrCfo(me);
 
   return (
     <>
@@ -25,9 +36,14 @@ export default async function DelegationsPage() {
       <section className="panel">
         <div className="panel-head">
           <h2>All owner delegations</h2>
-          <OwnerDelegationCreateModal
-            costCentres={activeCostCentres.map((cc) => ({ id: cc.id, name: cc.name, ownerName: cc.ownerName }))}
-          />
+          {myCostCentres.length ? (
+            <OwnerDelegationCreateModal
+              costCentres={myCostCentres.map((cc) => ({ id: cc.id, name: cc.name, ownerName: cc.ownerName }))}
+              delegates={otherUsers}
+            />
+          ) : (
+            <span className="hint">Only a budget owner can delegate their own cost centres.</span>
+          )}
         </div>
         {ownerDelegations.length === 0 ? (
           <div className="empty-state">No delegations yet.</div>
@@ -62,7 +78,11 @@ export default async function DelegationsPage() {
       <section className="panel">
         <div className="panel-head">
           <h2>Deputy activation history</h2>
-          <CfoDeputyActivateModal />
+          {canManageDeputy ? (
+            <CfoDeputyActivateModal />
+          ) : (
+            <span className="hint">Only the CEO or the CFO can activate the Deputy CFO.</span>
+          )}
         </div>
         {cfoActivations.length === 0 ? (
           <div className="empty-state">The deputy has never been activated.</div>
@@ -99,7 +119,7 @@ export default async function DelegationsPage() {
                         {a.revokedAt ? 'Revoked' : active ? 'Active' : 'Inactive'}
                       </span>
                     </td>
-                    <td>{!a.revokedAt && <CfoDeputyRevokeAction activationId={a.id} />}</td>
+                    <td>{!a.revokedAt && canManageDeputy && <CfoDeputyRevokeAction activationId={a.id} />}</td>
                   </tr>
                 );
               })}

@@ -8,6 +8,8 @@ import { needsSecondVerifier } from '@/lib/roles';
 import { getConfigValue } from '@/lib/routingConfig';
 import { evaluateCfoTrigger } from '@/lib/cfoTrigger';
 import { resolvePaymentMeans } from '@/lib/paymentMeans';
+import { getCurrentUser } from '@/lib/auth';
+import { isFinancialController, findCostCentreOwner } from '@/lib/permissions';
 import type { RequestStatus } from '@prisma/client';
 
 type Action = 'approve' | 'reject' | 'return' | 'recode';
@@ -26,6 +28,11 @@ const EVENT_TYPE: Record<Action, string> = {
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+  if (!isFinancialController(user)) {
+    return NextResponse.json({ error: 'Only a Financial Controller may act at FC Review' }, { status: 403 });
+  }
   const body = await req.json().catch(() => null);
   const action = body?.action as Action | undefined;
   if (!action || !(action === 'approve' || action === 'recode' || SIMPLE_TARGET[action])) {
@@ -113,10 +120,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!found || !found.active) {
       return NextResponse.json({ error: 'Select a valid, active cost centre' }, { status: 400 });
     }
+    // Re-coding sends the request to the new owner — refuse one nobody can act for.
+    if (!(await findCostCentreOwner(found))) {
+      return NextResponse.json(
+        { error: `${found.name} has no active budget owner account — re-code to a cost centre with one` },
+        { status: 409 }
+      );
+    }
     newCostCentre = found;
   }
 
-  const actor = typeof body?.actor === 'string' && body.actor.trim() ? body.actor.trim() : current.fcName;
+  const actor = user.name;
 
   try {
     let target: RequestStatus;
@@ -138,6 +152,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         mandateState: current.mandateState,
         mandateVariancePct: current.mandateVariancePct ? Number(current.mandateVariancePct) : null,
         noInvoice: current.noInvoice,
+        ownerUnmapped: current.ownerUnmapped,
       });
       if (cfoTrigger.mode) {
         target = 'CFO_DECISION';
@@ -151,7 +166,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     } else if (action === 'recode') {
       const label = (cc: { name: string; ownerName: string } | null) => (cc ? `${cc.name} (${cc.ownerName})` : null);
       target = 'OWNER_APPROVAL';
-      data = { costCentreId: newCostCentre!.id };
+      data = { costCentreId: newCostCentre!.id, ownerUnmapped: false };
       changedFields = { costCentre: { from: label(current.costCentre), to: label(newCostCentre) } };
       transitionComment = `Re-coded to ${label(newCostCentre)} — ${comment}`;
     } else {

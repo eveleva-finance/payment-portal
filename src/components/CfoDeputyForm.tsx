@@ -8,7 +8,6 @@ export default function CfoDeputyForm({ onSuccess }: { onSuccess?: () => void })
   const [mode, setMode] = useState<'STANDING' | 'ABSENCE'>('ABSENCE');
   const [startsOn, setStartsOn] = useState('');
   const [endsOn, setEndsOn] = useState('');
-  const [activatedBy, setActivatedBy] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +20,7 @@ export default function CfoDeputyForm({ onSuccess }: { onSuccess?: () => void })
       const res = await fetch('/api/delegations/cfo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode, startsOn, endsOn, activatedBy, reason }),
+        body: JSON.stringify({ mode, startsOn, endsOn, reason }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to activate the deputy');
@@ -39,22 +38,15 @@ export default function CfoDeputyForm({ onSuccess }: { onSuccess?: () => void })
     <form onSubmit={handleSubmit}>
       {error && <div className="error-banner">{error}</div>}
       <p className="hint">
-        The one named deputy (<code>DEPUTY_CFO_NAME</code> in <code>src/lib/roles.ts</code>) may then act anywhere
-        the CFO can — CFO Decision, mandate creation and suspend/reactivate — exactly like the CFO themselves. Only
-        the CEO or the CFO may activate the deputy.
+        Every user with the Deputy CFO role may then act anywhere the CFO can — CFO Decision, mandate sign-off and
+        suspend/reactivate — exactly like the CFO themselves.
       </p>
-      <div className="row-2">
-        <div className="field-row">
-          <label htmlFor="cd-mode">Mode</label>
-          <select id="cd-mode" value={mode} onChange={(e) => setMode(e.target.value as 'STANDING' | 'ABSENCE')}>
-            <option value="ABSENCE">Absence (dated window)</option>
-            <option value="STANDING">Standing (always)</option>
-          </select>
-        </div>
-        <div className="field-row">
-          <label htmlFor="cd-by">Activated by</label>
-          <input id="cd-by" type="text" value={activatedBy} onChange={(e) => setActivatedBy(e.target.value)} placeholder="e.g. Dana Whitfield" />
-        </div>
+      <div className="field-row">
+        <label htmlFor="cd-mode">Mode</label>
+        <select id="cd-mode" value={mode} onChange={(e) => setMode(e.target.value as 'STANDING' | 'ABSENCE')}>
+          <option value="ABSENCE">Absence (dated window)</option>
+          <option value="STANDING">Standing (always)</option>
+        </select>
       </div>
       {mode === 'ABSENCE' && (
         <div className="row-2">

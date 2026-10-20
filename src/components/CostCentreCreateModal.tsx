@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import Modal from './Modal';
-import CostCentreForm from './CostCentreForm';
+import CostCentreForm, { type BudgetOwnerOption } from './CostCentreForm';
 
-export default function CostCentreCreateModal() {
+export default function CostCentreCreateModal({ budgetOwners }: { budgetOwners: BudgetOwnerOption[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -12,7 +12,7 @@ export default function CostCentreCreateModal() {
         + Add department
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="Add a department">
-        <CostCentreForm onSuccess={() => setOpen(false)} />
+        <CostCentreForm budgetOwners={budgetOwners} onSuccess={() => setOpen(false)} />
       </Modal>
     </>
   );

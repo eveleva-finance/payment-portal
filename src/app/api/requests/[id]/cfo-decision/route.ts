@@ -5,8 +5,8 @@ import { prisma } from '@/lib/db';
 import { transition, TransitionError } from '@/lib/statemachine';
 import { finalizeApprovedPayment } from '@/lib/paymentInstruction';
 import { resolvePaymentMeans } from '@/lib/paymentMeans';
-import { CFO_NAME } from '@/lib/roles';
-import { isCfoOrActiveDeputy } from '@/lib/delegation';
+import { getCurrentUser } from '@/lib/auth';
+import { canActAsCfo } from '@/lib/permissions';
 import type { RequestStatus } from '@prisma/client';
 
 type Action = 'release' | 'approve' | 'reject' | 'return';
@@ -31,6 +31,8 @@ const EVENT_TYPE: Record<Action, string> = {
 // src/lib/delegation.ts).
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
   const body = await req.json().catch(() => null);
   const action = body?.action as Action | undefined;
   if (!action || !TARGET[action]) {
@@ -57,16 +59,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'This request only requires CFO release, not approval' }, { status: 409 });
   }
 
-  const actor = typeof body?.actor === 'string' ? body.actor.trim() : '';
-  if (!actor) {
-    return NextResponse.json({ error: "Enter the CFO's name" }, { status: 400 });
+  if (!(await canActAsCfo(user))) {
+    return NextResponse.json({ error: 'Only the CFO (or an activated Deputy CFO) may act on this request' }, { status: 403 });
   }
-  if (!(await isCfoOrActiveDeputy(actor))) {
-    return NextResponse.json(
-      { error: `Only ${CFO_NAME}, the CFO (or an activated deputy), may act on this request` },
-      { status: 403 }
-    );
-  }
+  const actor = user.name;
 
   try {
     const updated = await transition({

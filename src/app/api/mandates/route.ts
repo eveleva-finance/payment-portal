@@ -3,6 +3,7 @@ export const runtime = 'nodejs';
 import { NextRequest, NextResponse } from 'next/server';
 import { listMandates } from '@/lib/mandateMatch';
 import { createMandate, MandateInputError } from '@/lib/mandates';
+import { requireApiUser, AuthError } from '@/lib/auth';
 
 export async function GET() {
   const mandates = await listMandates();
@@ -18,7 +19,8 @@ export async function POST(req: NextRequest) {
   if (!body) return NextResponse.json({ error: 'Malformed request body' }, { status: 400 });
 
   try {
-    const mandate = await createMandate({
+    const user = await requireApiUser();
+    const mandate = await createMandate(user, {
       name: str(body, 'name'),
       vendorName: str(body, 'vendorName'),
       currency: str(body, 'currency'),
@@ -29,12 +31,13 @@ export async function POST(req: NextRequest) {
       costCentreId: str(body, 'costCentreId'),
       validFrom: str(body, 'validFrom'),
       validTo: str(body, 'validTo'),
-      ownerApprovedBy: str(body, 'ownerApprovedBy'),
-      cfoApprovedBy: str(body, 'cfoApprovedBy'),
       approvalEvidence: str(body, 'approvalEvidence'),
     });
     return NextResponse.json(mandate, { status: 201 });
   } catch (err) {
+    if (err instanceof AuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
     if (err instanceof MandateInputError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }

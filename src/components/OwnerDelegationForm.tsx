@@ -9,16 +9,22 @@ export interface OwnerDelegationFormCostCentre {
   ownerName: string;
 }
 
+export interface DelegateOption {
+  id: string;
+  name: string;
+}
+
 export default function OwnerDelegationForm({
   costCentres,
+  delegates,
   onSuccess,
 }: {
   costCentres: OwnerDelegationFormCostCentre[];
+  delegates: DelegateOption[];
   onSuccess?: () => void;
 }) {
   const router = useRouter();
-  const [fromOwnerName, setFromOwnerName] = useState('');
-  const [toName, setToName] = useState('');
+  const [toUserId, setToUserId] = useState('');
   const [costCentreId, setCostCentreId] = useState('');
   const [startsOn, setStartsOn] = useState('');
   const [endsOn, setEndsOn] = useState('');
@@ -33,12 +39,12 @@ export default function OwnerDelegationForm({
       const res = await fetch('/api/delegations/owner', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // §7: self-service — the owner is always the one creating their own delegation.
-        body: JSON.stringify({ fromOwnerName, toName, costCentreId, startsOn, endsOn, createdBy: fromOwnerName }),
+        // §7: self-service — the signed-in owner delegates their own cost centres.
+        body: JSON.stringify({ toUserId, costCentreId, startsOn, endsOn }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to create the delegation');
-      setToName('');
+      setToUserId('');
       setCostCentreId('');
       setStartsOn('');
       setEndsOn('');
@@ -54,16 +60,17 @@ export default function OwnerDelegationForm({
   return (
     <form onSubmit={handleSubmit}>
       {error && <div className="error-banner">{error}</div>}
-      <p className="hint">Only the budget owner themselves may set up their own delegation.</p>
-      <div className="row-2">
-        <div className="field-row">
-          <label htmlFor="od-from">You (the budget owner)</label>
-          <input id="od-from" type="text" value={fromOwnerName} onChange={(e) => setFromOwnerName(e.target.value)} placeholder="e.g. Avery Chen" />
-        </div>
-        <div className="field-row">
-          <label htmlFor="od-to">Delegate to</label>
-          <input id="od-to" type="text" value={toName} onChange={(e) => setToName(e.target.value)} />
-        </div>
+      <p className="hint">While it lasts, the delegate may approve, reject or return requests for these cost centres.</p>
+      <div className="field-row">
+        <label htmlFor="od-to">Delegate to</label>
+        <select id="od-to" value={toUserId} onChange={(e) => setToUserId(e.target.value)}>
+          <option value="">— select —</option>
+          {delegates.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name}
+            </option>
+          ))}
+        </select>
       </div>
       <div className="field-row">
         <label htmlFor="od-cc">Cost centre (blank = every cost centre you own)</label>

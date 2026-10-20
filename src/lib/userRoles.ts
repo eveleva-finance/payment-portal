@@ -1,15 +1,13 @@
-// What each real-login role can actually do in the app, for the Users
-// admin screen — this is documentation, not an enforcement list. Only the
-// Super Admin role is checked against a session today (/users itself); the
-// rest describe the same named-person roles src/lib/roles.ts and the
-// per-cost-centre owner already gate by typed name (not yet by session —
-// see schema.prisma's note above the User model).
+// What each role can do in the app, for the Users admin screen. The
+// checks themselves live in src/lib/permissions.ts — keep these
+// descriptions in step with it.
 import type { UserRole } from '@prisma/client';
 
 export const USER_ROLES: UserRole[] = [
   'SUPER_ADMIN',
   'CEO',
   'CFO',
+  'DEPUTY_CFO',
   'FINANCIAL_CONTROLLER',
   'VENDOR_ADMINISTRATOR',
   'BUDGET_OWNER',
@@ -20,6 +18,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   SUPER_ADMIN: 'Super Admin',
   CEO: 'CEO',
   CFO: 'CFO',
+  DEPUTY_CFO: 'Deputy CFO',
   FINANCIAL_CONTROLLER: 'Financial Controller',
   VENDOR_ADMINISTRATOR: 'Vendor Administrator',
   BUDGET_OWNER: 'Budget Owner',
@@ -27,11 +26,12 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 };
 
 export const ROLE_DESCRIPTIONS: Record<UserRole, string> = {
-  SUPER_ADMIN: 'Invites users and assigns roles at /users. Nothing else is role-specific for them.',
-  CEO: 'Edits Thresholds & routing_config; activates/revokes the CFO deputy.',
-  CFO: 'Decides at the CFO Decision stage; signs off new mandates and suspends/reactivates them.',
-  FINANCIAL_CONTROLLER: 'Acts at FC Review — approve, reject, return for correction, re-code the cost centre.',
-  VENDOR_ADMINISTRATOR: "Verifies a beneficiary's bank details when new or changed (§6b).",
-  BUDGET_OWNER: 'Approves, rejects or returns requests for the cost centre(s) they own.',
-  REQUESTER: 'Uploads invoices and confirms requests before they go for review.',
+  SUPER_ADMIN: 'Invites users and assigns roles at /users. Approves nothing.',
+  CEO: 'Edits Thresholds; activates/revokes the Deputy CFO.',
+  CFO: 'Decides at CFO Decision (release or approval); signs off, suspends and reactivates mandates; edits Thresholds; activates/revokes the Deputy CFO; adds cost centres.',
+  DEPUTY_CFO: 'Acts exactly like the CFO, but only while the CEO or CFO has the deputy activated (Delegation page).',
+  FINANCIAL_CONTROLLER: 'Acts at FC Review — approve, reject, return for correction, re-code the cost centre. Adds cost centres.',
+  VENDOR_ADMINISTRATOR: "Verifies a new or changed vendor's bank details — never on a request they raised themselves.",
+  BUDGET_OWNER: 'Approves, rejects or returns requests for the cost centre(s) they own; delegates them while away; creates mandates for them.',
+  REQUESTER: 'Raises requests and confirms their own. (Every role can raise requests — this one does nothing else.)',
 };

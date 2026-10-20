@@ -7,6 +7,7 @@ import { prisma } from '@/lib/db';
 import { putObject } from '@/lib/storage';
 import { extractInvoice } from '@/lib/extract';
 import { transition, appendEvent } from '@/lib/statemachine';
+import { getCurrentUser } from '@/lib/auth';
 
 export async function GET() {
   const requests = await prisma.paymentRequest.findMany({ orderBy: { number: 'desc' } });
@@ -14,6 +15,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+
   let form: FormData;
   try {
     form = await req.formData();
@@ -22,7 +26,8 @@ export async function POST(req: NextRequest) {
   }
 
   const file = form.get('file');
-  const requesterName = ((form.get('requesterName') as string) || 'Demo Requester').trim() || 'Demo Requester';
+  // Anyone signed in may raise a request — always as themselves.
+  const requesterName = user.name;
 
   if (!(file instanceof File)) {
     return NextResponse.json({ error: 'Attach a PDF invoice file' }, { status: 400 });
