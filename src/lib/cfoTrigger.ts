@@ -1,10 +1,9 @@
 // §5 stage 3 ("Stage 3 triggers"): "stage_triggers is a small table read at
 // the end of FC Review ... the lowest-ordered matching approval row wins;
 // otherwise any matching release row applies, and approval always
-// supersedes release." This demo has no stage_triggers table — three of
-// its nine seeded rows depend on features that don't exist here at all (a
-// budgeted_declared field, and "no mapped budget owner" can't occur since
-// every CostCentre in this demo always has an owner) — so only the rows
+// supersedes release." This demo has no stage_triggers table — one of
+// its seeded rows depends on a feature that doesn't exist here at all (a
+// budgeted_declared field) — so only the rows
 // whose data genuinely exists are evaluated, hardcoded here rather than as
 // editable config rows. This matches the design doc's own observation that
 // "Finance maintains values; nobody maintains rules" — the threshold and
@@ -22,6 +21,7 @@ export interface CfoTriggerInput {
   mandateState: MandateState | null;
   mandateVariancePct: number | null;
   noInvoice: boolean;
+  ownerUnmapped: boolean;
 }
 
 export interface CfoTriggerResult {
@@ -47,6 +47,11 @@ export async function evaluateCfoTrigger(input: CfoTriggerInput): Promise<CfoTri
   // config key backing it.
   if (input.noInvoice) {
     approvalReasons.push('No invoice (§9a) — reserved CFO approval, always required');
+  }
+  // §5: "a cost centre with no mapped budget owner" — nobody else had the
+  // standing to approve this spend (set at confirmation).
+  if (input.ownerUnmapped) {
+    approvalReasons.push(`No budget owner mapped for cost centre "${input.costCentreName ?? '—'}" — reserved CFO approval`);
   }
   if (input.costCentreName && approvalCategories.includes(input.costCentreName)) {
     approvalReasons.push(`Cost centre "${input.costCentreName}" always requires CFO approval`);

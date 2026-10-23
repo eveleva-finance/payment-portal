@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 export default function UploadForm({ onSuccess }: { onSuccess?: () => void }) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [requesterName, setRequesterName] = useState('Demo Requester');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -22,7 +21,6 @@ export default function UploadForm({ onSuccess }: { onSuccess?: () => void }) {
     try {
       const form = new FormData();
       form.set('file', file);
-      form.set('requesterName', requesterName);
       const res = await fetch('/api/requests', { method: 'POST', body: form });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to upload the invoice');
@@ -39,20 +37,10 @@ export default function UploadForm({ onSuccess }: { onSuccess?: () => void }) {
   return (
     <form onSubmit={handleSubmit}>
       {error && <div className="error-banner">{error}</div>}
-      <div className="row-2">
-        <div className="field-row">
-          <label htmlFor="requesterName">Requester</label>
-          <input
-            id="requesterName"
-            type="text"
-            value={requesterName}
-            onChange={(e) => setRequesterName(e.target.value)}
-          />
-        </div>
-        <div className="field-row">
-          <label htmlFor="file">PDF invoice</label>
-          <input id="file" type="file" accept="application/pdf" ref={fileRef} />
-        </div>
+      <p className="hint">You&apos;ll be the requester — only you can confirm it once the fields are read.</p>
+      <div className="field-row">
+        <label htmlFor="file">PDF invoice</label>
+        <input id="file" type="file" accept="application/pdf" ref={fileRef} />
       </div>
       <div className="actions">
         <button type="submit" className="primary" disabled={busy}>

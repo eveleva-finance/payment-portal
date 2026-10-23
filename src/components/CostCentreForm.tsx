@@ -3,10 +3,21 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-export default function CostCentreForm({ onSuccess }: { onSuccess?: () => void }) {
+export interface BudgetOwnerOption {
+  id: string;
+  name: string;
+}
+
+export default function CostCentreForm({
+  budgetOwners,
+  onSuccess,
+}: {
+  budgetOwners: BudgetOwnerOption[];
+  onSuccess?: () => void;
+}) {
   const router = useRouter();
   const [name, setName] = useState('');
-  const [ownerName, setOwnerName] = useState('');
+  const [ownerUserId, setOwnerUserId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -18,12 +29,12 @@ export default function CostCentreForm({ onSuccess }: { onSuccess?: () => void }
       const res = await fetch('/api/cost-centres', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, ownerName }),
+        body: JSON.stringify({ name, ownerUserId }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to add the cost centre');
       setName('');
-      setOwnerName('');
+      setOwnerUserId('');
       router.refresh();
       onSuccess?.();
     } catch (err) {
@@ -36,6 +47,9 @@ export default function CostCentreForm({ onSuccess }: { onSuccess?: () => void }
   return (
     <form onSubmit={handleSubmit}>
       {error && <div className="error-banner">{error}</div>}
+      {budgetOwners.length === 0 && (
+        <p className="hint">No active Budget Owner users yet — ask a Super Admin to invite one at /users.</p>
+      )}
       <div className="row-2">
         <div className="field-row">
           <label htmlFor="cc-name">Department / cost centre</label>
@@ -43,7 +57,14 @@ export default function CostCentreForm({ onSuccess }: { onSuccess?: () => void }
         </div>
         <div className="field-row">
           <label htmlFor="cc-owner">Budget owner</label>
-          <input id="cc-owner" type="text" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="e.g. Jordan Smith" />
+          <select id="cc-owner" value={ownerUserId} onChange={(e) => setOwnerUserId(e.target.value)}>
+            <option value="">— select —</option>
+            {budgetOwners.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
       <div className="actions">

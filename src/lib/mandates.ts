@@ -2,19 +2,18 @@
 // suspending/reactivating a mandate. See src/lib/mandateMatch.ts for the
 // matching and draw-claiming logic this data feeds.
 //
-// Simplified from the full design: both the budget owner's and the CFO's
-// signatures are required up front, at creation, rather than the design's
-// two-step "exists in draft, becomes active once both land" workflow — this
-// demo has nowhere a half-signed mandate would be shown anyway. There is
-// also no supersession (re-approving a deviation replaces the mandate with
-// a new row) — only suspend/reactivate.
+// Two signatures, in order: the cost centre's budget owner (or their
+// delegate) creates the mandate, which signs it as owner and leaves it
+// PENDING_CFO; the CFO (or an active Deputy CFO) signs it off, making it
+// ACTIVE. Simplified from the design: no supersession (re-approving a
+// deviation replaces the mandate with a new row) — only suspend/reactivate.
 
 import type { Mandate, MandatePeriodicity } from '@prisma/client';
 import { prisma } from './db';
 import { normalizeVendorKey } from './beneficiary';
-import { CFO_NAME } from './roles';
+import type { CurrentUser } from './auth';
 import { getConfigValue } from './routingConfig';
-import { findActiveOwnerDelegate, isCfoOrActiveDeputy } from './delegation';
+import { ownerApprovalRight, canActAsCfo } from './permissions';
 
 const PERIODICITIES: MandatePeriodicity[] = ['MONTHLY', 'QUARTERLY', 'SEMIANNUAL', 'ANNUAL'];
 
@@ -35,12 +34,10 @@ export interface CreateMandateInput {
   costCentreId: string;
   validFrom: string; // yyyy-mm-dd
   validTo: string; // yyyy-mm-dd
-  ownerApprovedBy: string;
-  cfoApprovedBy: string;
   approvalEvidence: string;
 }
 
-export async function createMandate(input: CreateMandateInput): Promise<Mandate> {
+export async function createMandate(user: CurrentUser, input: CreateMandateInput): Promise<Mandate> {
   const name = input.name.trim();
   if (!name) throw new MandateInputError('Enter a name for this mandate');
 
@@ -100,21 +97,10 @@ export async function createMandate(input: CreateMandateInput): Promise<Mandate>
     );
   }
 
-  const ownerApprovedBy = input.ownerApprovedBy.trim();
-  if (!ownerApprovedBy) throw new MandateInputError("Enter the budget owner's name");
-  if (ownerApprovedBy.toLowerCase() !== costCentre.ownerName.toLowerCase()) {
-    const delegation = await findActiveOwnerDelegate(costCentre, ownerApprovedBy);
-    if (!delegation) {
-      throw new MandateInputError(
-        `Only ${costCentre.ownerName}, the budget owner for ${costCentre.name} (or an active delegate), may approve this mandate`
-      );
-    }
-  }
-
-  const cfoApprovedBy = input.cfoApprovedBy.trim();
-  if (!cfoApprovedBy) throw new MandateInputError("Enter the CFO's name");
-  if (!(await isCfoOrActiveDeputy(cfoApprovedBy))) {
-    throw new MandateInputError(`Only ${CFO_NAME}, the CFO (or an activated deputy), may approve this mandate`);
+  if (!(await ownerApprovalRight(user, costCentre)).allowed) {
+    throw new MandateInputError(
+      `Only ${costCentre.ownerName}, the budget owner for ${costCentre.name} (or an active delegate), may create this mandate`
+    );
   }
 
   const approvalEvidence = input.approvalEvidence.trim();
@@ -123,13 +109,13 @@ export async function createMandate(input: CreateMandateInput): Promise<Mandate>
   }
 
   // §3: "At most one active mandate per (contractor_id, currency) with
-  // overlapping validity." ACTIVE and SUSPENDED both count — a suspended
-  // mandate still occupies its slot.
+  // overlapping validity." PENDING_CFO, ACTIVE and SUSPENDED all count — a
+  // suspended or not-yet-signed mandate still occupies its slot.
   const overlapping = await prisma.mandate.findFirst({
     where: {
       beneficiaryId: beneficiary.id,
       currency,
-      status: { in: ['ACTIVE', 'SUSPENDED'] },
+      status: { in: ['PENDING_CFO', 'ACTIVE', 'SUSPENDED'] },
       validFrom: { lte: validTo },
       validTo: { gte: validFrom },
     },
@@ -140,7 +126,6 @@ export async function createMandate(input: CreateMandateInput): Promise<Mandate>
     );
   }
 
-  const now = new Date();
   return prisma.mandate.create({
     data: {
       name,
@@ -153,27 +138,40 @@ export async function createMandate(input: CreateMandateInput): Promise<Mandate>
       costCentreId: costCentre.id,
       validFrom,
       validTo,
-      ownerApprovedBy,
-      ownerApprovedAt: now,
-      cfoApprovedBy,
-      cfoApprovedAt: now,
+      ownerApprovedBy: user.name,
+      ownerApprovedAt: new Date(),
       approvalEvidence,
+      status: 'PENDING_CFO',
     },
+  });
+}
+
+// The second signature — the mandate only starts matching once it lands.
+export async function signOffMandate(mandateId: string, user: CurrentUser): Promise<Mandate> {
+  if (!(await canActAsCfo(user))) {
+    throw new MandateInputError('Only the CFO (or an activated Deputy CFO) may sign off a mandate');
+  }
+  const mandate = await prisma.mandate.findUnique({ where: { id: mandateId } });
+  if (!mandate) throw new MandateInputError('Mandate not found');
+  if (mandate.status !== 'PENDING_CFO') throw new MandateInputError('This mandate is not waiting for a CFO sign-off');
+
+  return prisma.mandate.update({
+    where: { id: mandateId },
+    data: { status: 'ACTIVE', cfoApprovedBy: user.name, cfoApprovedAt: new Date() },
   });
 }
 
 // §5: "a CFO who suspends a mandate is asking to see those payments" —
 // suspension (and reversing it) is the CFO's call alone, same as the CFO
 // Decision stage itself.
-export async function setMandateStatus(mandateId: string, actor: string, status: 'ACTIVE' | 'SUSPENDED'): Promise<Mandate> {
-  const trimmed = actor.trim();
-  if (!trimmed) throw new MandateInputError("Enter the CFO's name");
-  if (!(await isCfoOrActiveDeputy(trimmed))) {
-    throw new MandateInputError(`Only ${CFO_NAME}, the CFO (or an activated deputy), may change a mandate's status`);
+export async function setMandateStatus(mandateId: string, user: CurrentUser, status: 'ACTIVE' | 'SUSPENDED'): Promise<Mandate> {
+  if (!(await canActAsCfo(user))) {
+    throw new MandateInputError("Only the CFO (or an activated Deputy CFO) may change a mandate's status");
   }
 
   const mandate = await prisma.mandate.findUnique({ where: { id: mandateId } });
   if (!mandate) throw new MandateInputError('Mandate not found');
+  if (mandate.status === 'PENDING_CFO') throw new MandateInputError('Sign off this mandate first');
 
   return prisma.mandate.update({ where: { id: mandateId }, data: { status } });
 }

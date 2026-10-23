@@ -50,7 +50,7 @@ This is a demo of `payment-request-portal-design.md` — deliberately simple, fr
 
 ## 4. Database & storage (Prisma + Postgres + S3) — not Supabase SDK
 
-This project deliberately does **not** use `@supabase/ssr`, Supabase Auth, or Row Level Security. Supabase is infrastructure only: a hosted Postgres database and an S3-compatible bucket. There is no login system — the "requester", "Financial Controller" and "Vendor Administrator" roles are plain name fields with no session/auth concept (see `src/lib/roles.ts` for the one exception: a hardcoded, named Vendor Administrator allowlist).
+This project deliberately does **not** use `@supabase/ssr`, Supabase Auth, or Row Level Security. Supabase is infrastructure only: a hosted Postgres database and an S3-compatible bucket. Login is the project's own (signed session cookie, `src/lib/auth.ts`); every action is taken as the signed-in user and checked against their one role in `src/lib/permissions.ts`.
 
 - Use the shared Prisma client singleton from `src/lib/db.ts` (`import { prisma } from '@/lib/db'`) — never instantiate a new `PrismaClient` elsewhere.
 - Use the storage adapter in `src/lib/storage.ts` (`putObject`/`getObject`) for file I/O — never talk to S3 or the filesystem directly from a route.
@@ -96,8 +96,8 @@ No `NEXT_PUBLIC_*` variables exist in this project.
 - Every Route Handler validates its input explicitly before touching the database.
 - No raw SQL built from string concatenation of user input (the two `$executeRaw` calls use Prisma's safe tagged-template interpolation only).
 - Status transitions and the audit journal only ever go through `transition()`/`appendEvent()` in `statemachine.ts` — never a direct `status` update.
-- The Vendor Administrator check (`src/lib/roles.ts`) and the segregation-of-duties checks in `verify-beneficiary/route.ts` are the closest thing this demo has to access control — don't weaken them (e.g. don't let an unrecognized name verify a beneficiary) without being asked.
-- There is no authentication in this demo — don't add a login system, session cookies, or RLS policies without being explicitly asked; it's a deliberate, disclosed scope cut, not an oversight.
+- Access control lives in `src/lib/permissions.ts` (role checks on the signed-in user) plus the segregation-of-duties checks in `verify-beneficiary/route.ts` — don't weaken them (e.g. don't let a non-Vendor-Administrator verify a beneficiary) without being asked. Never take an actor's name from the request body; use the session user.
+- Don't add RLS policies or a third-party auth provider without being explicitly asked.
 
 ---
 

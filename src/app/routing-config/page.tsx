@@ -2,10 +2,13 @@ import { prisma } from '@/lib/db';
 import { listConfig } from '@/lib/routingConfig';
 import { formatDateTime } from '@/lib/labels';
 import RoutingConfigForm from '@/components/RoutingConfigForm';
+import { requireUser } from '@/lib/auth';
+import { isCeoOrCfo } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function RoutingConfigPage() {
+  const me = await requireUser();
   const [config, history] = await Promise.all([
     listConfig(),
     prisma.configVersion.findMany({ orderBy: { id: 'desc' }, take: 20 }),
@@ -23,7 +26,7 @@ export default async function RoutingConfigPage() {
 
       <section className="panel panel-form">
         <h2>Current values</h2>
-        <RoutingConfigForm config={config} />
+        <RoutingConfigForm config={config} canEdit={isCeoOrCfo(me)} />
       </section>
 
       <section className="panel">

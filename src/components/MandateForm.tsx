@@ -21,8 +21,6 @@ const EMPTY = {
   costCentreId: '',
   validFrom: '',
   validTo: '',
-  ownerApprovedBy: '',
-  cfoApprovedBy: '',
   approvalEvidence: '',
 };
 
@@ -67,6 +65,10 @@ export default function MandateForm({
   return (
     <form onSubmit={handleSubmit}>
       {error && <div className="error-banner">{error}</div>}
+      <p className="hint">
+        Creating it is your sign-off as the budget owner. It starts matching invoices only after the CFO signs it off
+        here too.
+      </p>
       <div className="row-2">
         <div className="field-row">
           <label htmlFor="m-name">Name</label>
@@ -127,16 +129,6 @@ export default function MandateForm({
         <div className="field-row">
           <label htmlFor="m-valid-to">Valid to (required)</label>
           <input id="m-valid-to" type="date" value={values.validTo} onChange={(e) => set('validTo', e.target.value)} />
-        </div>
-      </div>
-      <div className="row-2">
-        <div className="field-row">
-          <label htmlFor="m-owner">Budget owner sign-off (must match the cost centre's owner)</label>
-          <input id="m-owner" type="text" value={values.ownerApprovedBy} onChange={(e) => set('ownerApprovedBy', e.target.value)} />
-        </div>
-        <div className="field-row">
-          <label htmlFor="m-cfo">CFO sign-off</label>
-          <input id="m-cfo" type="text" value={values.cfoApprovedBy} onChange={(e) => set('cfoApprovedBy', e.target.value)} placeholder="e.g. Sam Osei" />
         </div>
       </div>
       <div className="field-row">

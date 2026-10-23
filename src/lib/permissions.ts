@@ -1,0 +1,68 @@
+// Who may do what, decided from the signed-in user (src/lib/auth.ts) and
+// their one role — the single place every Route Handler and page asks.
+// People are matched by name against the rest of the schema
+// (requesterName, CostCentre.ownerName, delegations); user names are
+// unique, see the User model's note in schema.prisma.
+
+import type { CostCentre } from '@prisma/client';
+import type { CurrentUser } from './auth';
+import { prisma } from './db';
+import { findActiveOwnerDelegate, isCfoDeputyActive } from './delegation';
+
+export function sameName(a: string | null | undefined, b: string | null | undefined): boolean {
+  return !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+// Anyone signed in may raise a request (§2: every employee is a potential
+// requester); only the person who raised it may confirm or correct it.
+export function isRequesterOf(user: CurrentUser, request: { requesterName: string }): boolean {
+  return sameName(user.name, request.requesterName);
+}
+
+// The active Budget Owner account behind a cost centre's ownerName, or
+// null — §5's "no budget owner mapped" case.
+export function findCostCentreOwner(costCentre: Pick<CostCentre, 'ownerName'>) {
+  return prisma.user.findFirst({
+    where: { role: 'BUDGET_OWNER', active: true, name: { equals: costCentre.ownerName, mode: 'insensitive' } },
+  });
+}
+
+// §5 stage 1 / §7 "Delegation": the cost centre's own budget owner, or
+// whoever they've delegated it to for today.
+export async function ownerApprovalRight(
+  user: CurrentUser,
+  costCentre: Pick<CostCentre, 'id' | 'ownerName'>
+): Promise<{ allowed: boolean; asDelegate: boolean }> {
+  if (user.role === 'BUDGET_OWNER' && sameName(user.name, costCentre.ownerName)) {
+    return { allowed: true, asDelegate: false };
+  }
+  const delegation = await findActiveOwnerDelegate(costCentre, user.name);
+  return { allowed: !!delegation, asDelegate: !!delegation };
+}
+
+export function isFinancialController(user: CurrentUser): boolean {
+  return user.role === 'FINANCIAL_CONTROLLER';
+}
+
+// §6b: a Vendor Administrator, independent of the request's requester.
+export function canVerifyBeneficiary(user: CurrentUser, request: { requesterName: string }): boolean {
+  return user.role === 'VENDOR_ADMINISTRATOR' && !isRequesterOf(user, request);
+}
+
+// §7 "The Deputy CFO sees the same console": a Deputy CFO acts exactly
+// like the CFO, but only while the CEO/CFO has an activation open.
+export async function canActAsCfo(user: CurrentUser): Promise<boolean> {
+  if (user.role === 'CFO') return true;
+  return user.role === 'DEPUTY_CFO' && (await isCfoDeputyActive());
+}
+
+// §3: routing_config is "editable by the CEO and the CFO and by nobody else".
+export function isCeoOrCfo(user: CurrentUser): boolean {
+  return user.role === 'CEO' || user.role === 'CFO';
+}
+
+// Not specified by the design doc beyond "Finance maintains" the cost
+// centre list — simplified to the FC plus the CEO/CFO.
+export function canManageCostCentres(user: CurrentUser): boolean {
+  return isFinancialController(user) || isCeoOrCfo(user);
+}

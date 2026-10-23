@@ -2,9 +2,15 @@
 
 import { useState } from 'react';
 import Modal from './Modal';
-import OwnerDelegationForm, { type OwnerDelegationFormCostCentre } from './OwnerDelegationForm';
+import OwnerDelegationForm, { type OwnerDelegationFormCostCentre, type DelegateOption } from './OwnerDelegationForm';
 
-export default function OwnerDelegationCreateModal({ costCentres }: { costCentres: OwnerDelegationFormCostCentre[] }) {
+export default function OwnerDelegationCreateModal({
+  costCentres,
+  delegates,
+}: {
+  costCentres: OwnerDelegationFormCostCentre[];
+  delegates: DelegateOption[];
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -12,7 +18,7 @@ export default function OwnerDelegationCreateModal({ costCentres }: { costCentre
         + Delegate
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="Budget owner delegation">
-        <OwnerDelegationForm costCentres={costCentres} onSuccess={() => setOpen(false)} />
+        <OwnerDelegationForm costCentres={costCentres} delegates={delegates} onSuccess={() => setOpen(false)} />
       </Modal>
     </>
   );

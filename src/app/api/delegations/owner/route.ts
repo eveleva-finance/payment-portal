@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createOwnerDelegation, listOwnerDelegations, DelegationInputError } from '@/lib/delegation';
+import { requireApiUser, AuthError } from '@/lib/auth';
 
 export async function GET() {
   const delegations = await listOwnerDelegations();
@@ -13,16 +14,18 @@ export async function POST(req: NextRequest) {
   if (!body) return NextResponse.json({ error: 'Malformed request body' }, { status: 400 });
 
   try {
-    const delegation = await createOwnerDelegation({
-      fromOwnerName: typeof body.fromOwnerName === 'string' ? body.fromOwnerName : '',
-      toName: typeof body.toName === 'string' ? body.toName : '',
+    const user = await requireApiUser();
+    const delegation = await createOwnerDelegation(user, {
+      toUserId: typeof body.toUserId === 'string' ? body.toUserId : '',
       costCentreId: typeof body.costCentreId === 'string' ? body.costCentreId : '',
       startsOn: typeof body.startsOn === 'string' ? body.startsOn : '',
       endsOn: typeof body.endsOn === 'string' ? body.endsOn : '',
-      createdBy: typeof body.createdBy === 'string' ? body.createdBy : '',
     });
     return NextResponse.json(delegation, { status: 201 });
   } catch (err) {
+    if (err instanceof AuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
     if (err instanceof DelegationInputError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }

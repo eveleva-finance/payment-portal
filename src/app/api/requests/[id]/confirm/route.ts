@@ -7,6 +7,8 @@ import { matchBeneficiary } from '@/lib/beneficiary';
 import { matchMandate } from '@/lib/mandateMatch';
 import { requiresPurposeCode, isValidPurposeCode } from '@/lib/purposeCodes';
 import { getConfigValue } from '@/lib/routingConfig';
+import { getCurrentUser } from '@/lib/auth';
+import { isRequesterOf, findCostCentreOwner } from '@/lib/permissions';
 
 const EDITABLE_TEXT_FIELDS = [
   'vendorName',
@@ -34,11 +36,16 @@ function asNullableString(value: unknown): string | null {
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
   const body = await req.json().catch(() => null);
   if (!body) return NextResponse.json({ error: 'Malformed request body' }, { status: 400 });
 
   const current = await prisma.paymentRequest.findUnique({ where: { id } });
   if (!current) return NextResponse.json({ error: 'Request not found' }, { status: 404 });
+  if (!isRequesterOf(user, current)) {
+    return NextResponse.json({ error: `Only ${current.requesterName}, who raised this request, may confirm it` }, { status: 403 });
+  }
   if (current.status !== 'AWAITING_CONFIRMATION') {
     return NextResponse.json(
       { error: `Request is in status "${current.status}" — confirmation is not available` },
@@ -120,16 +127,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (prevIso !== raw) changedFields[key] = { from: prevIso, to: raw };
   }
 
-  // Phase 3: optional for now (see README's "Cost centres" section) — if
-  // one is picked, it must be a real, active cost centre.
+  // §5: every request is coded to a cost centre — it decides who approves.
   const nextCostCentreId = data.costCentreId as string | null;
+  if (!nextCostCentreId) {
+    return NextResponse.json({ error: 'Select the cost centre this payment is for' }, { status: 400 });
+  }
   if (nextCostCentreId !== current.costCentreId) {
     const label = (cc: { name: string; ownerName: string } | null) => (cc ? `${cc.name} (${cc.ownerName})` : null);
     const [prevCostCentre, nextCostCentre] = await Promise.all([
       current.costCentreId ? prisma.costCentre.findUnique({ where: { id: current.costCentreId } }) : null,
       nextCostCentreId ? prisma.costCentre.findUnique({ where: { id: nextCostCentreId } }) : null,
     ]);
-    if (nextCostCentreId && (!nextCostCentre || !nextCostCentre.active)) {
+    if (!nextCostCentre || !nextCostCentre.active) {
       return NextResponse.json({ error: 'Select a valid, active cost centre' }, { status: 400 });
     }
     changedFields.costCentre = { from: label(prevCostCentre), to: label(nextCostCentre) };
@@ -141,7 +150,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const latestConfigVersion = await prisma.configVersion.findFirst({ orderBy: { id: 'desc' } });
   data.configVersionId = latestConfigVersion?.id ?? null;
 
-  const actor = asNullableString(body.actor) || current.requesterName;
+  const actor = user.name;
 
   // Phase 2: match the confirmed vendor + bank fields against the
   // beneficiary registry before the request reaches the FC's desk.
@@ -195,12 +204,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
   }
 
-  // §5: a request with a mapped cost centre goes to that department's
-  // budget owner first; one with none skips straight to FC Review
-  // (mirrors "owner_unmapped" — a request assigned to nobody never sits
-  // in a stage no one can act on). A matched mandate draw always skips
-  // the owner — "the mandate already carries this signature."
-  const target = mandateMatch.mandateState === 'MATCHED' ? 'FC_REVIEW' : effectiveCostCentreId ? 'OWNER_APPROVAL' : 'FC_REVIEW';
+  // §5: a request goes to its cost centre's budget owner first. "An
+  // unmapped cost centre never strands a request": with no active Budget
+  // Owner account behind it, it skips straight to FC Review and
+  // ownerUnmapped forces a CFO approval later (src/lib/cfoTrigger.ts). A
+  // matched mandate draw always skips the owner — "the mandate already
+  // carries this signature."
+  const effectiveCostCentre = await prisma.costCentre.findUniqueOrThrow({ where: { id: effectiveCostCentreId } });
+  const ownerUnmapped = mandateMatch.mandateState !== 'MATCHED' && !(await findCostCentreOwner(effectiveCostCentre));
+  data.ownerUnmapped = ownerUnmapped;
+  const target = mandateMatch.mandateState === 'MATCHED' || ownerUnmapped ? 'FC_REVIEW' : 'OWNER_APPROVAL';
 
   try {
     const updated = await transition({
@@ -211,9 +224,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       comment:
         mandateMatch.mandateState === 'MATCHED'
           ? `Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request — matched against mandate "${mandateMatch.mandateName}", so it skips the owner and goes straight to FC Review.`
-          : target === 'OWNER_APPROVAL'
-            ? 'Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request — a budget owner is mapped, so it goes to them first.'
-            : 'Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request',
+          : ownerUnmapped
+            ? `Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request — ${effectiveCostCentre.name} has no active budget owner account, so it goes straight to FC Review and will need a CFO approval.`
+            : 'Requester reviewed the pre-filled fields, corrected them where needed, and confirmed the request — it goes to the budget owner first.',
       data,
       changedFields: Object.keys(changedFields).length ? changedFields : undefined,
     });

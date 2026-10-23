@@ -4,17 +4,23 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { verifyBeneficiary, secondVerifyBeneficiary } from '@/lib/beneficiary';
 import { appendEvent } from '@/lib/statemachine';
-import { isVendorAdministrator, needsSecondVerifier } from '@/lib/roles';
+import { needsSecondVerifier } from '@/lib/roles';
+import { getCurrentUser } from '@/lib/auth';
+import { isRequesterOf } from '@/lib/permissions';
 import { getConfigValue } from '@/lib/routingConfig';
 
 // Phase 2: the Vendor Administrator (§6a/§6b) verifying a new or changed
 // beneficiary record. Above `vendor_two_verifier_threshold_usd` this takes
-// two calls to this same endpoint from two different named administrators
+// two calls to this same endpoint from two different administrators
 // — the first call records the first verification, the second (once a
 // first exists) records the second.
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const body = await req.json().catch(() => null);
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+  if (user.role !== 'VENDOR_ADMINISTRATOR') {
+    return NextResponse.json({ error: 'Only a Vendor Administrator may verify a beneficiary' }, { status: 403 });
+  }
 
   const request = await prisma.paymentRequest.findUnique({
     where: { id },
@@ -31,24 +37,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'This request has no beneficiary record to verify' }, { status: 409 });
   }
 
-  const actor = typeof body?.actor === 'string' ? body.actor.trim() : '';
-  if (!actor) {
-    return NextResponse.json({ error: "Enter the Vendor Administrator's name" }, { status: 400 });
-  }
-  if (!isVendorAdministrator(actor)) {
-    return NextResponse.json(
-      { error: `"${actor}" is not a recognized Vendor Administrator or deputy` },
-      { status: 403 }
-    );
-  }
+  const actor = user.name;
   // §6b segregation of duties: the Vendor Administrator must be independent
-  // of this request's requester and Financial Controller.
-  if (
-    actor.toLowerCase() === request.requesterName.toLowerCase() ||
-    actor.toLowerCase() === request.fcName.toLowerCase()
-  ) {
+  // of this request's requester (and of its FC — a different role, so
+  // that holds by construction).
+  if (isRequesterOf(user, request)) {
     return NextResponse.json(
-      { error: 'The Vendor Administrator must be independent of this request\'s requester and Financial Controller' },
+      { error: "The Vendor Administrator must be independent of this request's requester" },
       { status: 409 }
     );
   }

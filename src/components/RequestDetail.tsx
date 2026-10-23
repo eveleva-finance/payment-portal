@@ -14,7 +14,7 @@ import {
   confidenceClass,
   confidenceLabel,
 } from '@/lib/labels';
-import { VENDOR_ADMINISTRATORS, needsSecondVerifier } from '@/lib/roles';
+import { needsSecondVerifier } from '@/lib/roles';
 import { requiresPurposeCode, PURPOSE_CODES_BY_CURRENCY } from '@/lib/purposeCodes';
 import { findNoInvoiceReason } from '@/lib/noInvoiceReasons';
 import CurrencyInput from './CurrencyInput';
@@ -129,16 +129,39 @@ export interface SerializedCostCentre {
   id: string;
   name: string;
   ownerName: string;
+  ownerMapped: boolean; // an active Budget Owner account stands behind ownerName
+}
+
+// What the signed-in user may do on this request — decided on the server
+// (src/lib/permissions.ts); the Route Handlers check the same rules again.
+export interface ViewerRights {
+  name: string;
+  canConfirm: boolean;
+  canOwnerReview: boolean;
+  ownerReviewAsDelegate: boolean;
+  canFcReview: boolean;
+  canVerify: boolean;
+  canCfoDecide: boolean;
+}
+
+function costCentreLabel(cc: SerializedCostCentre): string {
+  return `${cc.name} (${cc.ownerName})${cc.ownerMapped ? '' : ' — no owner account, goes to the CFO'}`;
+}
+
+function WaitingFor({ children }: { children: React.ReactNode }) {
+  return <div className="notice notice-warn">{children}</div>;
 }
 
 export default function RequestDetail({
   request,
   costCentres,
   vendorTwoVerifierThresholdUsd,
+  viewer,
 }: {
   request: SerializedRequest;
   costCentres: SerializedCostCentre[];
   vendorTwoVerifierThresholdUsd: number;
+  viewer: ViewerRights;
 }) {
   return (
     <>
@@ -183,21 +206,32 @@ export default function RequestDetail({
             </section>
           )}
 
-          {request.status === 'AWAITING_CONFIRMATION' && (
-            <ConfirmPanel request={request} costCentres={costCentres} />
-          )}
+          {request.status === 'AWAITING_CONFIRMATION' &&
+            (viewer.canConfirm ? (
+              <ConfirmPanel request={request} costCentres={costCentres} />
+            ) : (
+              <section className="panel">
+                <h2>Awaiting confirmation</h2>
+                <WaitingFor>Waiting for {request.requesterName}, who raised this request, to review and confirm it.</WaitingFor>
+              </section>
+            ))}
 
           {request.status !== 'EXTRACTING' && request.status !== 'AWAITING_CONFIRMATION' && (
             <ReadOnlyFields request={request} />
           )}
 
-          {request.status === 'OWNER_APPROVAL' && <OwnerReviewPanel request={request} />}
+          {request.status === 'OWNER_APPROVAL' && <OwnerReviewPanel request={request} viewer={viewer} />}
 
           {request.status === 'FC_REVIEW' && (
-            <ReviewPanel request={request} vendorTwoVerifierThresholdUsd={vendorTwoVerifierThresholdUsd} costCentres={costCentres} />
+            <ReviewPanel
+              request={request}
+              vendorTwoVerifierThresholdUsd={vendorTwoVerifierThresholdUsd}
+              costCentres={costCentres}
+              viewer={viewer}
+            />
           )}
 
-          {request.status === 'CFO_DECISION' && <CfoDecisionPanel request={request} />}
+          {request.status === 'CFO_DECISION' && <CfoDecisionPanel request={request} viewer={viewer} />}
 
           {request.status === 'APPROVED' && (
             <section className="panel">
@@ -246,7 +280,6 @@ function ConfirmPanel({
   const [values, setValues] = useState<Record<FieldKey, string>>(
     Object.fromEntries(FIELD_META.map((f) => [f.key, request[f.key] ?? ''])) as Record<FieldKey, string>
   );
-  const [actor, setActor] = useState(request.requesterName);
   const [purposeCode, setPurposeCode] = useState(request.purposeCode ?? '');
   const [costCentreId, setCostCentreId] = useState(request.costCentreId ?? '');
   const [busy, setBusy] = useState(false);
@@ -266,7 +299,7 @@ function ConfirmPanel({
       const res = await fetch(`/api/requests/${request.id}/confirm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...values, actor, purposeCode, costCentreId }),
+        body: JSON.stringify({ ...values, purposeCode, costCentreId }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to confirm the request');
@@ -289,16 +322,12 @@ function ConfirmPanel({
       <form onSubmit={handleConfirm}>
         {error && <div className="error-banner">{error}</div>}
         <div className="field-row">
-          <label htmlFor="actor">Requester</label>
-          <input id="actor" type="text" value={actor} onChange={(e) => setActor(e.target.value)} />
-        </div>
-        <div className="field-row">
-          <label htmlFor="costCentre">Cost centre (optional)</label>
+          <label htmlFor="costCentre">Cost centre — its budget owner approves first</label>
           <select id="costCentre" value={costCentreId} onChange={(e) => setCostCentreId(e.target.value)}>
-            <option value="">— none —</option>
+            <option value="">— select —</option>
             {costCentres.map((cc) => (
               <option key={cc.id} value={cc.id}>
-                {cc.name} ({cc.ownerName})
+                {costCentreLabel(cc)}
               </option>
             ))}
           </select>
@@ -414,13 +443,14 @@ function ReviewPanel({
   request,
   vendorTwoVerifierThresholdUsd,
   costCentres,
+  viewer,
 }: {
   request: SerializedRequest;
   vendorTwoVerifierThresholdUsd: number;
   costCentres: SerializedCostCentre[];
+  viewer: ViewerRights;
 }) {
   const router = useRouter();
-  const [actor, setActor] = useState(request.fcName);
   const [comment, setComment] = useState('');
   const [recodeCostCentreId, setRecodeCostCentreId] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -455,7 +485,7 @@ function ReviewPanel({
       const res = await fetch(`/api/requests/${request.id}/review`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, actor, comment, costCentreId: recodeCostCentreId || undefined }),
+        body: JSON.stringify({ action, comment, costCentreId: recodeCostCentreId || undefined }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Action failed');
@@ -479,71 +509,78 @@ function ReviewPanel({
           thresholdUsd={vendorTwoVerifierThresholdUsd}
         />
       )}
-      {needsFirstVerification && <VerifyBeneficiaryAction requestId={request.id} step="first" />}
-      {needsSecondVerification && (
-        <VerifyBeneficiaryAction requestId={request.id} step="second" excludeName={request.beneficiary?.verifiedBy ?? undefined} />
+      {needsVerification && (
+        <VerificationStep
+          request={request}
+          viewer={viewer}
+          step={needsFirstVerification ? 'first' : 'second'}
+        />
       )}
-      <div className="field-row">
-        <label htmlFor="fc">Controller</label>
-        <input id="fc" type="text" value={actor} onChange={(e) => setActor(e.target.value)} />
-      </div>
-      <div className="field-row">
-        <label htmlFor="comment">Comment (required for reject, return or re-code)</label>
-        <textarea id="comment" value={comment} onChange={(e) => setComment(e.target.value)} />
-      </div>
-      <div className="actions">
-        <button
-          className="primary"
-          disabled={busy !== null || needsVerification}
-          title={needsVerification ? 'Verify the beneficiary above before approving' : undefined}
-          onClick={() => act('approve')}
-        >
-          {busy === 'approve' ? 'Approving…' : 'Approve'}
-        </button>
-        <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
-          {busy === 'return' ? 'Returning…' : 'Return for correction'}
-        </button>
-        <button className="danger" disabled={busy !== null} onClick={() => act('reject')}>
-          {busy === 'reject' ? 'Rejecting…' : 'Reject'}
-        </button>
-      </div>
-
-      <h2 style={{ marginTop: 20 }}>Re-code (§5)</h2>
-      {recodeBarred ? (
-        <p className="hint">
-          This is a matched mandate draw — its coding comes from the mandate, not the FC. Supersede the mandate
-          instead of re-coding this request.
-        </p>
+      {!viewer.canFcReview ? (
+        <WaitingFor>
+          Waiting for a Financial Controller to review
+          {needsVerification ? ', once a Vendor Administrator has verified the bank details' : ''}.
+        </WaitingFor>
       ) : (
         <>
-          <p className="hint">Sends it back to the budget owner of a different cost centre, with a reason.</p>
           <div className="field-row">
-            <label htmlFor="recode-cc">Re-code to cost centre</label>
-            <select id="recode-cc" value={recodeCostCentreId} onChange={(e) => setRecodeCostCentreId(e.target.value)}>
-              <option value="">— select —</option>
-              {costCentres
-                .filter((cc) => cc.id !== request.costCentreId)
-                .map((cc) => (
-                  <option key={cc.id} value={cc.id}>
-                    {cc.name} ({cc.ownerName})
-                  </option>
-                ))}
-            </select>
+            <label htmlFor="comment">Comment (required for reject, return or re-code)</label>
+            <textarea id="comment" value={comment} onChange={(e) => setComment(e.target.value)} />
           </div>
           <div className="actions">
-            <button className="secondary" disabled={busy !== null} onClick={() => act('recode')}>
-              {busy === 'recode' ? 'Re-coding…' : 'Re-code'}
+            <button
+              className="primary"
+              disabled={busy !== null || needsVerification}
+              title={needsVerification ? 'Verify the beneficiary above before approving' : undefined}
+              onClick={() => act('approve')}
+            >
+              {busy === 'approve' ? 'Approving…' : 'Approve'}
+            </button>
+            <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
+              {busy === 'return' ? 'Returning…' : 'Return for correction'}
+            </button>
+            <button className="danger" disabled={busy !== null} onClick={() => act('reject')}>
+              {busy === 'reject' ? 'Rejecting…' : 'Reject'}
             </button>
           </div>
+
+          <h2 style={{ marginTop: 20 }}>Re-code (§5)</h2>
+          {recodeBarred ? (
+            <p className="hint">
+              This is a matched mandate draw — its coding comes from the mandate, not the FC. Supersede the mandate
+              instead of re-coding this request.
+            </p>
+          ) : (
+            <>
+              <p className="hint">Sends it back to the budget owner of a different cost centre, with a reason.</p>
+              <div className="field-row">
+                <label htmlFor="recode-cc">Re-code to cost centre</label>
+                <select id="recode-cc" value={recodeCostCentreId} onChange={(e) => setRecodeCostCentreId(e.target.value)}>
+                  <option value="">— select —</option>
+                  {costCentres
+                    .filter((cc) => cc.id !== request.costCentreId && cc.ownerMapped)
+                    .map((cc) => (
+                      <option key={cc.id} value={cc.id}>
+                        {cc.name} ({cc.ownerName})
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div className="actions">
+                <button className="secondary" disabled={busy !== null} onClick={() => act('recode')}>
+                  {busy === 'recode' ? 'Re-coding…' : 'Re-code'}
+                </button>
+              </div>
+            </>
+          )}
         </>
       )}
     </section>
   );
 }
 
-function OwnerReviewPanel({ request }: { request: SerializedRequest }) {
+function OwnerReviewPanel({ request, viewer }: { request: SerializedRequest; viewer: ViewerRights }) {
   const router = useRouter();
-  const [actor, setActor] = useState(request.costCentre?.ownerName ?? '');
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -559,7 +596,7 @@ function OwnerReviewPanel({ request }: { request: SerializedRequest }) {
       const res = await fetch(`/api/requests/${request.id}/owner-review`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, actor, comment }),
+        body: JSON.stringify({ action, comment }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Action failed');
@@ -571,19 +608,28 @@ function OwnerReviewPanel({ request }: { request: SerializedRequest }) {
     }
   }
 
+  const owner = request.costCentre
+    ? `${request.costCentre.ownerName}, the budget owner of ${request.costCentre.name}`
+    : 'the budget owner';
+
+  if (!viewer.canOwnerReview) {
+    return (
+      <section className="panel">
+        <h2>Budget owner approval</h2>
+        <WaitingFor>Waiting for {owner} (or their active delegate) to approve.</WaitingFor>
+      </section>
+    );
+  }
+
   return (
     <section className="panel">
       <h2>Budget owner approval</h2>
       {error && <div className="error-banner">{error}</div>}
       <p className="hint">
-        {request.costCentre
-          ? `Cost centre: ${request.costCentre.name}, owned by ${request.costCentre.ownerName}. Only they (or an active delegate) may act here.`
-          : 'This request has no cost centre on file.'}
+        {viewer.ownerReviewAsDelegate
+          ? `You are acting as the active delegate of ${owner}.`
+          : `You are ${owner}.`}
       </p>
-      <div className="field-row">
-        <label htmlFor="owner">Budget owner</label>
-        <input id="owner" type="text" value={actor} onChange={(e) => setActor(e.target.value)} />
-      </div>
       <div className="field-row">
         <label htmlFor="owner-comment">Comment (required for reject or return)</label>
         <textarea id="owner-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
@@ -603,9 +649,8 @@ function OwnerReviewPanel({ request }: { request: SerializedRequest }) {
   );
 }
 
-function CfoDecisionPanel({ request }: { request: SerializedRequest }) {
+function CfoDecisionPanel({ request, viewer }: { request: SerializedRequest; viewer: ViewerRights }) {
   const router = useRouter();
-  const [actor, setActor] = useState('');
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -623,7 +668,7 @@ function CfoDecisionPanel({ request }: { request: SerializedRequest }) {
       const res = await fetch(`/api/requests/${request.id}/cfo-decision`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, actor, comment }),
+        body: JSON.stringify({ action, comment }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Action failed');
@@ -651,31 +696,33 @@ function CfoDecisionPanel({ request }: { request: SerializedRequest }) {
           ))}
         </ul>
       )}
-      <div className="field-row">
-        <label htmlFor="cfo">CFO</label>
-        <input id="cfo" type="text" value={actor} onChange={(e) => setActor(e.target.value)} placeholder="e.g. Sam Osei" />
-      </div>
-      <div className="field-row">
-        <label htmlFor="cfo-comment">Comment (required for reject or return)</label>
-        <textarea id="cfo-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
-      </div>
-      <div className="actions">
-        {isRelease ? (
-          <button className="primary" disabled={busy !== null} onClick={() => act('release')}>
-            {busy === 'release' ? 'Releasing…' : 'Release'}
-          </button>
-        ) : (
-          <button className="primary" disabled={busy !== null} onClick={() => act('approve')}>
-            {busy === 'approve' ? 'Approving…' : 'Approve'}
-          </button>
-        )}
-        <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
-          {busy === 'return' ? 'Returning…' : 'Return for correction'}
-        </button>
-        <button className="danger" disabled={busy !== null} onClick={() => act('reject')}>
-          {busy === 'reject' ? 'Rejecting…' : 'Reject'}
-        </button>
-      </div>
+      {!viewer.canCfoDecide ? (
+        <WaitingFor>Waiting for the CFO (or an activated Deputy CFO) to decide.</WaitingFor>
+      ) : (
+        <>
+          <div className="field-row">
+            <label htmlFor="cfo-comment">Comment (required for reject or return)</label>
+            <textarea id="cfo-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
+          </div>
+          <div className="actions">
+            {isRelease ? (
+              <button className="primary" disabled={busy !== null} onClick={() => act('release')}>
+                {busy === 'release' ? 'Releasing…' : 'Release'}
+              </button>
+            ) : (
+              <button className="primary" disabled={busy !== null} onClick={() => act('approve')}>
+                {busy === 'approve' ? 'Approving…' : 'Approve'}
+              </button>
+            )}
+            <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
+              {busy === 'return' ? 'Returning…' : 'Return for correction'}
+            </button>
+            <button className="danger" disabled={busy !== null} onClick={() => act('reject')}>
+              {busy === 'reject' ? 'Rejecting…' : 'Reject'}
+            </button>
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -712,30 +759,29 @@ function BeneficiaryBanner({
   );
 }
 
-function VerifyBeneficiaryAction({
-  requestId,
+// §6a/§6b: who may take the verification step in front of them, and why
+// not when they can't — the Route Handler checks the same rules.
+function VerificationStep({
+  request,
+  viewer,
   step,
-  excludeName,
 }: {
-  requestId: string;
+  request: SerializedRequest;
+  viewer: ViewerRights;
   step: 'first' | 'second';
-  excludeName?: string;
 }) {
   const router = useRouter();
-  const candidates = VENDOR_ADMINISTRATORS.filter((a) => a.name !== excludeName);
-  const [actor, setActor] = useState(candidates[0]?.name ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const didFirst = step === 'second' && request.beneficiary?.verifiedBy?.toLowerCase() === viewer.name.toLowerCase();
+  const isRequester = request.requesterName.toLowerCase() === viewer.name.toLowerCase();
 
   async function verify() {
     setError(null);
     setBusy(true);
     try {
-      const res = await fetch(`/api/requests/${requestId}/verify-beneficiary`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ actor }),
-      });
+      const res = await fetch(`/api/requests/${request.id}/verify-beneficiary`, { method: 'POST' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to verify the beneficiary');
       router.refresh();
@@ -746,34 +792,31 @@ function VerifyBeneficiaryAction({
     }
   }
 
-  const label = step === 'first' ? 'Vendor Administrator' : 'Second Vendor Administrator (must differ from the first)';
+  const waitingText =
+    step === 'first'
+      ? 'Waiting for a Vendor Administrator to verify the bank details.'
+      : 'Waiting for a second, different Vendor Administrator to verify the bank details.';
+
+  if (!viewer.canVerify || didFirst) {
+    return (
+      <WaitingFor>
+        {waitingText}
+        {viewer.canVerify && didFirst && <p>You did the first verification — it can&apos;t be you again.</p>}
+        {!viewer.canVerify && isRequester && <p>You raised this request, so you can&apos;t verify it.</p>}
+      </WaitingFor>
+    );
+  }
 
   return (
     <div className="field-row">
       {error && <div className="error-banner">{error}</div>}
-      <label htmlFor={`vendor-admin-${step}`}>{label}</label>
-      <div className="row-2">
-        <input
-          id={`vendor-admin-${step}`}
-          type="text"
-          list="vendor-administrators"
-          value={actor}
-          onChange={(e) => setActor(e.target.value)}
-        />
-        <button type="button" className="secondary" disabled={busy} onClick={verify}>
+      <div className="actions" style={{ marginTop: 0 }}>
+        <button type="button" className="primary" disabled={busy} onClick={verify}>
           {busy ? 'Verifying…' : step === 'first' ? 'Verify beneficiary' : 'Confirm second verification'}
         </button>
       </div>
-      <datalist id="vendor-administrators">
-        {candidates.map((a) => (
-          <option key={a.name} value={a.name}>
-            {a.isDeputy ? 'Deputy' : 'Vendor Administrator'}
-          </option>
-        ))}
-      </datalist>
       <p className="hint">
-        Only the named Vendor Administrator or their deputy may verify a beneficiary, and they must be independent of
-        this request&apos;s requester and Financial Controller.
+        As {viewer.name}, Vendor Administrator — you confirm these bank details belong to this vendor.
       </p>
     </div>
   );

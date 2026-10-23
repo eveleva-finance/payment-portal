@@ -14,18 +14,22 @@ import nodemailer from 'nodemailer';
 
 export class MailerError extends Error {}
 
-const brevoApiKey = process.env.BREVO_API_KEY;
-const mailFrom = process.env.MAIL_FROM;
-const mailFromName = process.env.MAIL_FROM_NAME || 'Payment Request Portal';
-// Overridable only so the request can be exercised against a local stub.
-const brevoApiUrl = process.env.BREVO_API_URL || 'https://api.brevo.com/v3/smtp/email';
+const env = (name: string) => process.env[name]?.trim() || undefined;
 
-const gmailUser = process.env.GMAIL_USER;
-const gmailAppPassword = process.env.GMAIL_APP_PASSWORD;
+const brevoApiKey = env('BREVO_API_KEY');
+const mailFrom = env('MAIL_FROM');
+const mailFromName = env('MAIL_FROM_NAME') || 'Payment Request Portal';
+// Overridable only so the request can be exercised against a local stub.
+const brevoApiUrl = env('BREVO_API_URL') || 'https://api.brevo.com/v3/smtp/email';
+
+const gmailUser = env('GMAIL_USER');
+const gmailAppPassword = env('GMAIL_APP_PASSWORD');
 
 type Backend = 'brevo' | 'gmail-smtp' | 'console';
 
-const backend: Backend = brevoApiKey && mailFrom ? 'brevo' : gmailUser && gmailAppPassword ? 'gmail-smtp' : 'console';
+// A Brevo key alone selects Brevo — a missing MAIL_FROM is then a visible
+// error, never a silent fall-back to (blocked) Gmail SMTP.
+const backend: Backend = brevoApiKey ? 'brevo' : gmailUser && gmailAppPassword ? 'gmail-smtp' : 'console';
 
 const smtpTransporter =
   backend === 'gmail-smtp'
@@ -40,6 +44,9 @@ const smtpTransporter =
     : null;
 
 async function sendViaBrevo(to: string, name: string, subject: string, text: string): Promise<void> {
+  if (!mailFrom) {
+    throw new MailerError('BREVO_API_KEY is set but MAIL_FROM is not — add MAIL_FROM (your Brevo-verified sender) in Render → Environment.');
+  }
   let res: Response;
   try {
     res = await fetch(brevoApiUrl, {
@@ -68,7 +75,10 @@ async function sendViaGmailSmtp(to: string, subject: string, text: string): Prom
   } catch (err) {
     const code = (err as { code?: string }).code ?? 'unknown';
     const reason = (err as { response?: string }).response ?? (err instanceof Error ? err.message : String(err));
-    const hint = code === 'ETIMEDOUT' ? ' Outbound SMTP is blocked on Render free instances — use BREVO_API_KEY instead.' : '';
+    const hint =
+      code === 'ETIMEDOUT'
+        ? ' Outbound SMTP is blocked on Render free instances. The running app does not see BREVO_API_KEY — check its exact name in Render → Environment and redeploy after saving.'
+        : '';
     throw new MailerError(`Could not send the login email via Gmail SMTP (${code}: ${reason}).${hint}`);
   }
 }
@@ -91,6 +101,16 @@ export async function sendLoginLinkEmail(to: string, name: string, loginUrl: str
   }
 }
 
-export function mailerBackend(): Backend {
-  return backend;
+// One line for the /users page, so what the running app actually sees is
+// visible without reading server logs.
+export function mailerStatus(): { ok: boolean; text: string } {
+  if (backend === 'brevo') {
+    return mailFrom
+      ? { ok: true, text: `Brevo API, sending from ${mailFrom}` }
+      : { ok: false, text: 'Brevo API key found, but MAIL_FROM is not set — emails will fail until it is added.' };
+  }
+  if (backend === 'gmail-smtp') {
+    return { ok: false, text: `Gmail SMTP (${gmailUser}) — blocked on Render free instances; BREVO_API_KEY is not set in this running app.` };
+  }
+  return { ok: false, text: 'No email service configured — login links are only shown on screen.' };
 }

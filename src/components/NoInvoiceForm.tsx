@@ -6,7 +6,6 @@ import { NO_INVOICE_REASONS, findNoInvoiceReason } from '@/lib/noInvoiceReasons'
 
 export default function NoInvoiceForm({ onSuccess }: { onSuccess?: () => void }) {
   const router = useRouter();
-  const [requesterName, setRequesterName] = useState('Demo Requester');
   const [reasonCode, setReasonCode] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -26,7 +25,7 @@ export default function NoInvoiceForm({ onSuccess }: { onSuccess?: () => void })
       const res = await fetch('/api/requests/no-invoice', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requesterName, reasonCode, note }),
+        body: JSON.stringify({ reasonCode, note }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to create the request');
@@ -48,22 +47,16 @@ export default function NoInvoiceForm({ onSuccess }: { onSuccess?: () => void })
         Capped at <code>no_invoice_max_usd</code> (editable at /routing-config) and always ends at a CFO approval,
         whatever the amount or category.
       </p>
-      <div className="row-2">
-        <div className="field-row">
-          <label htmlFor="ni-requester">Requester</label>
-          <input id="ni-requester" type="text" value={requesterName} onChange={(e) => setRequesterName(e.target.value)} />
-        </div>
-        <div className="field-row">
-          <label htmlFor="ni-reason">Reason</label>
-          <select id="ni-reason" value={reasonCode} onChange={(e) => setReasonCode(e.target.value)}>
-            <option value="">— select —</option>
-            {NO_INVOICE_REASONS.map((r) => (
-              <option key={r.code} value={r.code}>
-                {r.label}
-              </option>
-            ))}
-          </select>
-        </div>
+      <div className="field-row">
+        <label htmlFor="ni-reason">Reason</label>
+        <select id="ni-reason" value={reasonCode} onChange={(e) => setReasonCode(e.target.value)}>
+          <option value="">— select —</option>
+          {NO_INVOICE_REASONS.map((r) => (
+            <option key={r.code} value={r.code}>
+              {r.label}
+            </option>
+          ))}
+        </select>
       </div>
       {reason?.requiresNote && (
         <div className="field-row">

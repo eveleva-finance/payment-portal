@@ -11,7 +11,8 @@
 
 import { Prisma } from '@prisma/client';
 import { prisma } from './db';
-import { isRoutingConfigEditor } from './roles';
+import type { CurrentUser } from './auth';
+import { isCeoOrCfo } from './permissions';
 
 export type ConfigValueType = 'number' | 'number_or_null' | 'number_list' | 'string_list';
 
@@ -204,12 +205,11 @@ export interface ConfigChangeSet {
 // transaction. This demo skips the design's "notifies the other of the
 // two, plus the FC, immediately" (no notification system exists at all
 // here — see README's scope cuts).
-export async function updateConfig(actor: string, reason: string, changes: ConfigChangeSet) {
-  const trimmedActor = actor.trim();
-  if (!trimmedActor) throw new ConfigEditError('Enter your name');
-  if (!isRoutingConfigEditor(trimmedActor)) {
-    throw new ConfigEditError(`"${trimmedActor}" is not a recognized CEO or CFO — routing_config is theirs alone to edit`);
+export async function updateConfig(user: CurrentUser, reason: string, changes: ConfigChangeSet) {
+  if (!isCeoOrCfo(user)) {
+    throw new ConfigEditError('Only the CEO or the CFO may edit routing_config');
   }
+  const trimmedActor = user.name;
   const trimmedReason = reason.trim();
   if (!trimmedReason) throw new ConfigEditError('A reason is required for every change (§3)');
 

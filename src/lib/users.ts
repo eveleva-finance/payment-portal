@@ -50,6 +50,11 @@ export async function inviteUser(
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) throw new UserInputError(`"${email}" has already been invited`);
+  // Names identify people across the rest of the schema (cost centre
+  // owners, delegations, requesters — see the User model's note), so two
+  // accounts may never share one.
+  const sameName = await prisma.user.findFirst({ where: { name: { equals: name, mode: 'insensitive' } } });
+  if (sameName) throw new UserInputError(`A user named "${sameName.name}" already exists — use a distinguishable name`);
 
   const user = await prisma.user.create({
     data: { email, name, role: role as UserRole, active: true, invitedBy: invitedByName },

@@ -2,13 +2,14 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import type { MandateStatus } from '@prisma/client';
 
-export default function MandateStatusAction({ mandateId, status }: { mandateId: string; status: 'ACTIVE' | 'SUSPENDED' }) {
+// The CFO's buttons on a mandate row — sign off a pending one, or
+// suspend/reactivate. Only rendered for the CFO / an active Deputy CFO.
+export default function MandateStatusAction({ mandateId, status }: { mandateId: string; status: MandateStatus }) {
   const router = useRouter();
-  const [actor, setActor] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const next = status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
 
   async function act() {
     setError(null);
@@ -17,7 +18,9 @@ export default function MandateStatusAction({ mandateId, status }: { mandateId: 
       const res = await fetch(`/api/mandates/${mandateId}/status`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: next, actor }),
+        body: JSON.stringify(
+          status === 'PENDING_CFO' ? { action: 'signoff' } : { status: status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE' }
+        ),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Action failed');
@@ -29,20 +32,13 @@ export default function MandateStatusAction({ mandateId, status }: { mandateId: 
     }
   }
 
+  const label = status === 'PENDING_CFO' ? 'Sign off' : status === 'ACTIVE' ? 'Suspend' : 'Reactivate';
+
   return (
     <div>
-      <div style={{ display: 'flex', gap: 6 }}>
-        <input
-          type="text"
-          placeholder="CFO name"
-          value={actor}
-          onChange={(e) => setActor(e.target.value)}
-          style={{ width: 120 }}
-        />
-        <button className={status === 'ACTIVE' ? 'danger' : 'secondary'} disabled={busy} onClick={act}>
-          {busy ? '…' : status === 'ACTIVE' ? 'Suspend' : 'Reactivate'}
-        </button>
-      </div>
+      <button className={status === 'ACTIVE' ? 'danger' : status === 'PENDING_CFO' ? 'primary' : 'secondary'} disabled={busy} onClick={act}>
+        {busy ? '…' : label}
+      </button>
       {error && <div className="hint" style={{ color: 'var(--red)' }}>{error}</div>}
     </div>
   );

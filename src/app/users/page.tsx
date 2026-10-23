@@ -5,12 +5,14 @@ import { ROLE_LABELS, ROLE_DESCRIPTIONS } from '@/lib/userRoles';
 import UserInviteModal from '@/components/UserInviteModal';
 import UserToggleActiveAction from '@/components/UserToggleActiveAction';
 import UserLoginLinkAction from '@/components/UserLoginLinkAction';
+import { mailerStatus } from '@/lib/mailer';
 
 export const dynamic = 'force-dynamic';
 
 export default async function UsersPage() {
   const me = await requireRole('SUPER_ADMIN');
   const users = await listUsers();
+  const mail = mailerStatus();
 
   return (
     <>
@@ -19,6 +21,8 @@ export default async function UsersPage() {
         Only the Super Admin can add a user and assign their one role. Anyone else trying to sign in gets a plain
         &quot;not invited&quot; error — there is no self-service sign-up.
       </p>
+
+      <div className={`notice ${mail.ok ? 'notice-good' : 'notice-warn'}`}>Email delivery: {mail.text}</div>
 
       <section className="panel">
         <div className="panel-head">
