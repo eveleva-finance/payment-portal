@@ -6,8 +6,18 @@ import NoInvoiceModal from '@/components/NoInvoiceModal';
 
 export const dynamic = 'force-dynamic';
 
-export default async function HomePage() {
-  const requests = await prisma.paymentRequest.findMany({ orderBy: { number: 'desc' } });
+const PAGE_SIZE = 10;
+
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+  const total = await prisma.paymentRequest.count();
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const requested = Number.parseInt((await searchParams).page ?? '1', 10);
+  const page = Number.isNaN(requested) ? 1 : Math.min(Math.max(requested, 1), pageCount);
+  const requests = await prisma.paymentRequest.findMany({
+    orderBy: { number: 'desc' },
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
+  });
 
   return (
     <>
@@ -46,31 +56,51 @@ export default async function HomePage() {
             </tbody>
           </table>
         )}
+        {total > PAGE_SIZE && (
+          <div className="pager">
+            <span className="muted">
+              {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
+            </span>
+            {page > 1 ? <Link href={`/?page=${page - 1}`}>← Previous</Link> : <span className="muted">← Previous</span>}
+            <span>
+              Page {page} of {pageCount}
+            </span>
+            {page < pageCount ? <Link href={`/?page=${page + 1}`}>Next →</Link> : <span className="muted">Next →</span>}
+          </div>
+        )}
       </section>
     </>
   );
 }
 
+// The whole row opens the request: every cell is the same link (only the
+// first one is a tab stop, so keyboard users don't tab six times per row).
 function RequestRow({
   request,
 }: {
   request: Awaited<ReturnType<typeof prisma.paymentRequest.findMany>>[number];
 }) {
+  const href = `/requests/${request.id}`;
+  const cell = (content: React.ReactNode, className?: string, first = false) => (
+    <td className={`row-link ${className ?? ''}`}>
+      <Link href={href} tabIndex={first ? undefined : -1}>
+        {content}
+      </Link>
+    </td>
+  );
   return (
-    <tr>
-      <td className="mono">
-        <Link href={`/requests/${request.id}`}>#{request.number}</Link>
-      </td>
-      <td>
-        {request.vendorName ?? <span className="muted">—</span>}
-        {request.noInvoice && <span className="hint ml-sm">no invoice</span>}
-      </td>
-      <td className="mono">{formatMoney(request.amount?.toString(), request.currency)}</td>
-      <td>
-        <span className={`status-pill status-${request.status}`}>{STATUS_LABELS[request.status]}</span>
-      </td>
-      <td>{request.requesterName}</td>
-      <td className="muted">{formatDateTime(request.updatedAt)}</td>
+    <tr className="clickable-row">
+      {cell(`#${request.number}`, 'mono', true)}
+      {cell(
+        <>
+          {request.vendorName ?? <span className="muted">—</span>}
+          {request.noInvoice && <span className="hint ml-sm">no invoice</span>}
+        </>
+      )}
+      {cell(formatMoney(request.amount?.toString(), request.currency), 'mono')}
+      {cell(<span className={`status-pill status-${request.status}`}>{STATUS_LABELS[request.status]}</span>)}
+      {cell(request.requesterName)}
+      {cell(formatDateTime(request.updatedAt), 'muted')}
     </tr>
   );
 }
