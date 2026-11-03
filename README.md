@@ -178,12 +178,13 @@ All three are name-based, hardcoded seeds rather than editable config screens �
 
 The first piece of §5's approval chain: **which named person owns which cost centre** (§12 item 13 — the design doc's own "largest dependency" for the rest of Phase 3, since nothing downstream knows who to route a request to without it).
 
-- Browse departments at `/cost-centres` (linked from the sidebar as "Cost Centres"); the Financial Controller, CFO or CEO adds one — a name and a budget owner picked from the active Budget Owner accounts.
+- Browse departments at `/cost-centres` (linked from the sidebar as "Cost Centres"); the Financial Controller, CFO, CEO or a Super Admin adds one — a name and a budget owner picked from the active Budget Owner accounts.
 - Seeded with two to start: `IT` (Avery Chen) and `Legal` (Morgan Reyes) — see `scripts/seed-cost-centres.ts`. Their owners only count once a Budget Owner account with that exact name exists; until then the page flags them and their requests go to the CFO instead. More are added through the form, not by editing code.
 - §6b segregation of duties holds by construction: the owner must be a Budget Owner account, and every user has one role, so a Vendor Administrator can't also be a budget owner.
 - **Linking a request**: the confirm screen has a required "Cost centre" dropdown (only active cost centres are offered); it's shown on the request going forward and recorded in the journal as a readable name, not a raw ID.
 - **Owner Approval stage**: confirming sends the request to `Owner Approval`. Only that cost centre's budget owner, signed in (or their active delegate — see Delegation below), sees the Approve / Return / Reject buttons — approve (→ `FC Review`), reject (→ `Rejected`, reason required), or return for correction (→ `Awaiting Confirmation`, reason required). Everyone else sees who it's waiting for; the Route Handler refuses anyone else with a 403.
 - **Unmapped owner**: if no active Budget Owner account matches the cost centre's owner at confirmation, the request skips straight to `FC Review` with `ownerUnmapped` set, and the FC's Approve then always routes it to a CFO approval ("No budget owner mapped").
+- **Assigning departments**: when a Super Admin invites a Budget Owner, the invite form lists the departments to tick — each ticked one gets this person as its owner (replacing the current one). "Change owner" on `/cost-centres` does the same later. Requests already waiting at Owner Approval follow the department to the new owner; the old owner's delegations for it stop applying. `/users` shows each Budget Owner's departments (or "No department yet"). Owner changes aren't journalled — cost centres have no history table in this demo.
 
 ## Thresholds & routing_config (Phase 3)
 
@@ -257,7 +258,7 @@ A real (if deliberately minimal) login. It gates both *who can reach the app* an
 | Create a mandate | The cost centre's Budget Owner, or their active delegate |
 | Delegate a cost centre | Its Budget Owner |
 | Activate / revoke the Deputy CFO; edit Thresholds | CEO or CFO |
-| Add a cost centre | Financial Controller, CFO or CEO |
+| Add a cost centre, change its owner | Financial Controller, CFO, CEO or Super Admin |
 | Users | Super Admin (approves nothing) |
 
 - **The first Super Admin is bootstrapped** from the `SUPER_ADMIN_EMAIL` env var: the first time that address signs in with `SUPER_ADMIN_PASSWORD` (or uses "Forgot password?"), its account is created with the `SUPER_ADMIN` role (this only ever fires once — once any `SUPER_ADMIN` row exists, that env var does nothing further). Every other account, **including additional Super Admins**, is created by an existing Super Admin at `/users` — `Super Admin` is just another choice in that form's role dropdown, so there's no hard cap of one. There is no self-service sign-up either way; an email that was never invited gets a plain "hasn't been invited" error, nothing more.

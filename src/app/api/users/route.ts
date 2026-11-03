@@ -28,7 +28,8 @@ export async function POST(req: NextRequest) {
       typeof body.name === 'string' ? body.name : '',
       typeof body.role === 'string' ? body.role : '',
       actor.name,
-      appOrigin(req)
+      appOrigin(req),
+      Array.isArray(body.costCentreIds) ? body.costCentreIds.filter((id: unknown): id is string => typeof id === 'string') : []
     );
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
