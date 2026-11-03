@@ -1,5 +1,4 @@
-// Password hashing for the optional password-login path alongside the
-// magic link (see src/lib/auth.ts). Node's built-in scrypt rather than a
+// Password hashing for password login (see src/lib/auth.ts). Node's built-in scrypt rather than a
 // new dependency (bcrypt/argon2) — this is the only place in the project
 // that would ever need one.
 

@@ -5,7 +5,8 @@ import { appOrigin } from '@/lib/appUrl';
 import { requireApiRole, AuthError } from '@/lib/auth';
 import { newLoginLinkFor, UserInputError } from '@/lib/users';
 
-// Super Admin only: mint a fresh one-time login link for a user (and try to
+// Super Admin only: "Resend invitation" / "Send password reset" — mint a
+// fresh set-password link for a user (and try to
 // email it), returning the link itself so it can be passed on by hand.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
