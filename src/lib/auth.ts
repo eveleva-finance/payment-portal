@@ -2,11 +2,11 @@
 // uses (see the note on the User model in schema.prisma). One Super Admin,
 // bootstrapped from SUPER_ADMIN_EMAIL, invites everyone else and assigns
 // their one role; nobody else can create a User row (src/lib/users.ts).
-// Logging in is a one-time emailed link (src/lib/mailer.ts) by default —
-// nothing to hash, leak or reset — with an optional password as a second
-// way in: nobody has one until they set it themselves at /account
-// (src/app/account), so the link is always there as a fallback even for
-// someone who forgets their password.
+// Logging in is email + password. Nobody is given a password: an invited
+// user gets an emailed "set your password" link (valid 7 days) and accepts
+// the invitation by choosing one; "Forgot password?" sends the same kind
+// of link (valid 1 hour). Opening a link never uses it up — mail scanners
+// open links in emails too — only submitting the new password does.
 //
 // The session is a signed cookie (HMAC-SHA256, SESSION_SECRET), not a
 // database-backed session table — simplest thing that works for a demo.
@@ -18,16 +18,20 @@
 import { randomBytes, createHash, createHmac, timingSafeEqual } from 'crypto';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { UserRole } from '@prisma/client';
+import type { TokenPurpose, UserRole } from '@prisma/client';
 import { prisma } from './db';
-import { sendLoginLinkEmail } from './mailer';
+import { sendInvitationEmail, sendPasswordResetEmail } from './mailer';
 import { hashPassword, verifyPassword } from './password';
+import { ROLE_LABELS } from './userRoles';
 
 export class AuthInputError extends Error {}
 
 const SESSION_COOKIE_NAME = 'session';
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
-const LOGIN_TOKEN_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const LINK_TTL_MS: Record<TokenPurpose, number> = {
+  INVITE: 7 * 24 * 60 * 60 * 1000, // 7 days — time to notice and open the invitation
+  RESET: 60 * 60 * 1000, // 1 hour
+};
 
 function sessionSecret(): string {
   const secret = process.env.SESSION_SECRET;
@@ -122,7 +126,7 @@ export async function requireApiRole(role: UserRole | UserRole[]): Promise<Curre
   return user;
 }
 
-// Sets the signed session cookie — call after a login link is verified.
+// Sets the signed session cookie — call after a successful sign-in.
 export async function createSession(userId: string): Promise<void> {
   const store = await cookies();
   store.set(SESSION_COOKIE_NAME, signSessionCookie(userId), {
@@ -159,21 +163,40 @@ async function maybeBootstrapSuperAdmin(emailLower: string) {
   });
 }
 
-export async function createLoginLink(userId: string, origin: string): Promise<string> {
+// A fresh "set your password" link. Any earlier unused link for the same
+// user stops working, so only the most recently sent email is valid.
+export async function createPasswordLink(userId: string, purpose: TokenPurpose, origin: string): Promise<string> {
   const rawToken = randomBytes(32).toString('hex');
   const tokenHash = createHash('sha256').update(rawToken).digest('hex');
-  await prisma.loginToken.create({
-    data: { tokenHash, userId, expiresAt: new Date(Date.now() + LOGIN_TOKEN_TTL_MS) },
-  });
-  return `${origin}/api/auth/verify?token=${rawToken}`;
+  await prisma.$transaction([
+    prisma.loginToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: new Date() } }),
+    prisma.loginToken.create({
+      data: { tokenHash, userId, purpose, expiresAt: new Date(Date.now() + LINK_TTL_MS[purpose]) },
+    }),
+  ]);
+  return `${origin}/set-password?token=${rawToken}`;
 }
 
-export async function issueAndSendLoginLink(user: { id: string; email: string; name: string }, origin: string): Promise<void> {
-  const loginUrl = await createLoginLink(user.id, origin);
-  await sendLoginLinkEmail(user.email, user.name, loginUrl);
+type LinkUser = { id: string; email: string; name: string; role: UserRole; invitedBy: string | null; passwordHash: string | null };
+
+// Someone who never set a password (never accepted the invitation) gets the
+// invitation again; everyone else gets a password reset.
+export function linkPurposeFor(user: LinkUser): TokenPurpose {
+  return user.passwordHash ? 'RESET' : 'INVITE';
 }
 
-export async function requestLoginLink(emailRaw: string, origin: string): Promise<void> {
+export async function emailPasswordLink(user: LinkUser, purpose: TokenPurpose, url: string): Promise<void> {
+  if (purpose === 'INVITE') {
+    await sendInvitationEmail(user.email, user.name, url, ROLE_LABELS[user.role], user.invitedBy);
+  } else {
+    await sendPasswordResetEmail(user.email, user.name, url);
+  }
+}
+
+// "Forgot password?" on /login. Says plainly when an email was never
+// invited — the original requirement for anyone not invited is a clear
+// error, not silence.
+export async function requestPasswordLink(emailRaw: string, origin: string): Promise<TokenPurpose> {
   const emailLower = normalizeEmail(emailRaw);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLower)) {
     throw new AuthInputError('Enter a valid email address');
@@ -189,28 +212,49 @@ export async function requestLoginLink(emailRaw: string, origin: string): Promis
     throw new AuthInputError('This account has been deactivated.');
   }
 
-  await issueAndSendLoginLink(user, origin);
+  const purpose = linkPurposeFor(user);
+  await emailPasswordLink(user, purpose, await createPasswordLink(user.id, purpose, origin));
+  return purpose;
 }
 
-export async function verifyLoginToken(rawToken: string): Promise<CurrentUser> {
+export interface PasswordLink {
+  tokenId: string;
+  purpose: TokenPurpose;
+  user: CurrentUser;
+}
+
+// Looks a link up without using it — what the /set-password page shows.
+export async function findPasswordLink(rawToken: string): Promise<PasswordLink> {
   const tokenHash = createHash('sha256').update(rawToken).digest('hex');
   const token = await prisma.loginToken.findUnique({ where: { tokenHash }, include: { user: true } });
 
   if (!token || token.usedAt || token.expiresAt < new Date()) {
-    throw new AuthInputError('This login link is invalid or has expired.');
+    throw new AuthInputError('This link has expired or has already been used.');
   }
   if (!token.user.active) {
     throw new AuthInputError('This account has been deactivated.');
   }
+  const { user } = token;
+  return { tokenId: token.id, purpose: token.purpose, user: { id: user.id, email: user.email, name: user.name, role: user.role } };
+}
 
-  await prisma.loginToken.update({ where: { id: token.id }, data: { usedAt: new Date() } });
-
-  return { id: token.user.id, email: token.user.email, name: token.user.name, role: token.user.role };
+// Uses the link up and sets the password in one step — the only thing that
+// consumes a link. The conditional update makes a double submit (or two
+// tabs) fail cleanly instead of both succeeding.
+export async function setPasswordWithLink(rawToken: string, newPassword: string): Promise<CurrentUser> {
+  assertPasswordStrength(newPassword);
+  const link = await findPasswordLink(rawToken);
+  await prisma.$transaction(async (tx) => {
+    const claimed = await tx.loginToken.updateMany({ where: { id: link.tokenId, usedAt: null }, data: { usedAt: new Date() } });
+    if (claimed.count !== 1) throw new AuthInputError('This link has expired or has already been used.');
+    await tx.user.update({ where: { id: link.user.id }, data: { passwordHash: hashPassword(newPassword) } });
+  });
+  return link.user;
 }
 
 // One generic error for every failure reason (no account, wrong password,
-// no password set, deactivated) — unlike requestLoginLink's specific "not
-// invited" message, a password attempt shouldn't tell a guesser which
+// no password set, deactivated) — unlike requestPasswordLink's specific
+// "not invited" message, a password attempt shouldn't tell a guesser which
 // email addresses exist.
 export async function loginWithPassword(emailRaw: string, password: string): Promise<CurrentUser> {
   const emailLower = normalizeEmail(emailRaw);
@@ -255,12 +299,15 @@ async function maybeBootstrapSuperAdminWithPassword(
 
 const MIN_PASSWORD_LENGTH = 8;
 
-// currentPassword is required once a password already exists; a user who
-// has never set one (magic-link only, so far) just picks their first.
-export async function setPassword(userId: string, newPassword: string, currentPassword?: string): Promise<void> {
-  if (newPassword.length < MIN_PASSWORD_LENGTH) {
+function assertPasswordStrength(password: string) {
+  if (password.length < MIN_PASSWORD_LENGTH) {
     throw new AuthInputError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
   }
+}
+
+// /account: currentPassword is required once a password already exists.
+export async function setPassword(userId: string, newPassword: string, currentPassword?: string): Promise<void> {
+  assertPasswordStrength(newPassword);
 
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw new AuthInputError('User not found');

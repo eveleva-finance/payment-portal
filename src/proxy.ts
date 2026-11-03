@@ -4,7 +4,8 @@
 //
 // The one wall every request hits: no session, no access — to every page
 // and every /api/* route except the ones that must stay reachable while
-// signed out (/login itself and the auth endpoints it calls). Per-route
+// signed out (/login, /forgot-password, /set-password and the auth
+// endpoints they call). Per-route
 // role checks (e.g. /users, /api/users needing SUPER_ADMIN) still happen
 // where they already do, via requireRole/requireApiRole.
 import { NextResponse } from 'next/server';
@@ -22,5 +23,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!login|api/auth|_next/static|_next/image|favicon.ico).*)'],
+  matcher: ['/((?!login|forgot-password|set-password|api/auth|_next/static|_next/image|favicon.ico).*)'],
 };

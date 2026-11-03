@@ -18,8 +18,9 @@ export default async function UsersPage() {
     <>
       <h1>Users</h1>
       <p className="lead">
-        Only the Super Admin can add a user and assign their one role. Anyone else trying to sign in gets a plain
-        &quot;not invited&quot; error — there is no self-service sign-up.
+        Only a Super Admin can add a user and assign their one role. Invite → they get an email with a link to
+        choose their password (status <strong>Invited</strong>) → once they do, they sign in with email and password
+        (status <strong>Active</strong>). Nobody else can sign up.
       </p>
 
       <div className={`notice ${mail.ok ? 'notice-good' : 'notice-warn'}`}>Email delivery: {mail.text}</div>
@@ -56,14 +57,20 @@ export default async function UsersPage() {
                   <td className="muted">{u.invitedBy ?? '—'}</td>
                   <td className="muted">{formatDateTime(u.createdAt)}</td>
                   <td>
-                    <span className={`status-pill ${u.active ? 'status-APPROVED' : 'status-REJECTED'}`}>
-                      {u.active ? 'Active' : 'Deactivated'}
-                    </span>
+                    {!u.active ? (
+                      <span className="status-pill status-REJECTED">Deactivated</span>
+                    ) : u.passwordHash ? (
+                      <span className="status-pill status-APPROVED">Active</span>
+                    ) : (
+                      <span className="status-pill status-OWNER_APPROVAL" title="Hasn't chosen a password yet">
+                        Invited
+                      </span>
+                    )}
                   </td>
                   <td>
                     {u.id !== me.id && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        {u.active && <UserLoginLinkAction userId={u.id} />}
+                        {u.active && <UserLoginLinkAction userId={u.id} invited={!u.passwordHash} />}
                         <UserToggleActiveAction userId={u.id} active={u.active} />
                       </div>
                     )}

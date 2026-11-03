@@ -2,28 +2,30 @@
 // called from Super-Admin-gated Route Handlers (requireRole('SUPER_ADMIN')
 // in src/app/api/users/**); this file itself doesn't check who's calling.
 
-import type { User, UserRole } from '@prisma/client';
+import type { TokenPurpose, User, UserRole } from '@prisma/client';
 import { prisma } from './db';
-import { createLoginLink } from './auth';
-import { sendLoginLinkEmail, MailerError } from './mailer';
+import { createPasswordLink, emailPasswordLink, linkPurposeFor } from './auth';
+import { MailerError } from './mailer';
 import { USER_ROLES } from './userRoles';
 
-// The link is always handed back to the inviting Super Admin as well, so
-// onboarding never hinges on outbound email: if the email fails, they copy
-// the link and send it themselves.
+// The link is always handed back to the Super Admin as well, so onboarding
+// never hinges on outbound email: if the email fails, they copy the link
+// and send it themselves.
 export interface LoginLinkResult {
   loginUrl: string;
+  purpose: TokenPurpose;
   emailed: boolean;
   emailError: string | null;
 }
 
-async function issueLink(user: { id: string; email: string; name: string }, origin: string): Promise<LoginLinkResult> {
-  const loginUrl = await createLoginLink(user.id, origin);
+async function issueLink(user: User, origin: string): Promise<LoginLinkResult> {
+  const purpose = linkPurposeFor(user);
+  const loginUrl = await createPasswordLink(user.id, purpose, origin);
   try {
-    await sendLoginLinkEmail(user.email, user.name, loginUrl);
-    return { loginUrl, emailed: true, emailError: null };
+    await emailPasswordLink(user, purpose, loginUrl);
+    return { loginUrl, purpose, emailed: true, emailError: null };
   } catch (err) {
-    if (err instanceof MailerError) return { loginUrl, emailed: false, emailError: err.message };
+    if (err instanceof MailerError) return { loginUrl, purpose, emailed: false, emailError: err.message };
     throw err;
   }
 }
@@ -66,7 +68,7 @@ export async function inviteUser(
 export async function newLoginLinkFor(id: string, origin: string): Promise<LoginLinkResult> {
   const user = await prisma.user.findUnique({ where: { id } });
   if (!user) throw new UserInputError('User not found');
-  if (!user.active) throw new UserInputError('Reactivate this user before sending them a login link');
+  if (!user.active) throw new UserInputError('Reactivate this user before sending them a link');
   return issueLink(user, origin);
 }
 

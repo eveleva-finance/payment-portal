@@ -30,7 +30,7 @@ export default function UserInviteForm({ onSuccess }: { onSuccess?: () => void }
       setEmail('');
       setName('');
       setRole('REQUESTER');
-      setLink({ loginUrl: data.loginUrl, emailed: data.emailed, emailError: data.emailError });
+      setLink({ loginUrl: data.loginUrl, purpose: data.purpose, emailed: data.emailed, emailError: data.emailError });
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
@@ -62,7 +62,10 @@ export default function UserInviteForm({ onSuccess }: { onSuccess?: () => void }
   return (
     <form onSubmit={handleSubmit}>
       {error && <div className="error-banner">{error}</div>}
-      <p className="hint">A login link is emailed to them right away — no password to set.</p>
+      <p className="hint">
+        They get an invitation email with a link to choose their password (valid 7 days). Until they do, they show
+        as &quot;Invited&quot;.
+      </p>
       <div className="row-2">
         <div className="field-row">
           <label htmlFor="ui-email">Email</label>

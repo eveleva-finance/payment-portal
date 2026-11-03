@@ -36,11 +36,7 @@ export default async function AccountPage() {
 
       <section className="panel panel-form">
         <h2>{user.passwordHash ? 'Change password' : 'Set a password'}</h2>
-        <p className="hint">
-          {user.passwordHash
-            ? 'Optional second way in, alongside the emailed login link.'
-            : "You've only ever signed in via the emailed login link — set a password here for a quicker way in. The link still works either way."}
-        </p>
+        <p className="hint">You sign in with your email and this password.</p>
         <ChangePasswordForm hasPassword={Boolean(user.passwordHash)} />
       </section>
     </>

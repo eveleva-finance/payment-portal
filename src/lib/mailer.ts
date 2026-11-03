@@ -1,4 +1,4 @@
-// Outbound email, for login links only.
+// Outbound email: invitations and password resets only.
 //
 // Render's free web services block all outbound SMTP (ports 25/465/587)
 // since 2025-09-26 — connections are silently dropped and time out — so on
@@ -83,12 +83,9 @@ async function sendViaGmailSmtp(to: string, subject: string, text: string): Prom
   }
 }
 
-export async function sendLoginLinkEmail(to: string, name: string, loginUrl: string): Promise<void> {
-  const subject = 'Your Payment Request Portal login link';
-  const text = `Hi ${name},\n\nUse this link to sign in to the Payment Request Portal:\n${loginUrl}\n\nThis link expires in 15 minutes and can only be used once.`;
-
+async function deliver(to: string, name: string, subject: string, text: string, link: string): Promise<void> {
   if (backend === 'console') {
-    console.error(`[mailer] No email backend configured — login link for ${to}:\n${loginUrl}`);
+    console.error(`[mailer] No email backend configured — "${subject}" for ${to}:\n${link}`);
     return;
   }
 
@@ -96,9 +93,44 @@ export async function sendLoginLinkEmail(to: string, name: string, loginUrl: str
     if (backend === 'brevo') await sendViaBrevo(to, name, subject, text);
     else await sendViaGmailSmtp(to, subject, text);
   } catch (err) {
-    console.error(`[mailer] ${backend} failed for ${to}:`, err, `\nLink: ${loginUrl}`);
+    console.error(`[mailer] ${backend} failed for ${to}:`, err, `\nLink: ${link}`);
     throw err;
   }
+}
+
+export async function sendInvitationEmail(
+  to: string,
+  name: string,
+  link: string,
+  roleLabel: string,
+  invitedBy: string | null
+): Promise<void> {
+  const subject = 'You’re invited to the Payment Request Portal';
+  const text = [
+    `Hi ${name},`,
+    '',
+    `${invitedBy ?? 'An administrator'} has invited you to the Payment Request Portal as ${roleLabel}.`,
+    '',
+    'To accept, open this link and choose your password:',
+    link,
+    '',
+    'The link is valid for 7 days. After that, use "Forgot password?" on the sign-in page to get a new one.',
+    'From then on you sign in with this email address and your password.',
+  ].join('\n');
+  await deliver(to, name, subject, text, link);
+}
+
+export async function sendPasswordResetEmail(to: string, name: string, link: string): Promise<void> {
+  const subject = 'Reset your Payment Request Portal password';
+  const text = [
+    `Hi ${name},`,
+    '',
+    'Open this link to choose a new password for the Payment Request Portal:',
+    link,
+    '',
+    'The link is valid for 1 hour. If you didn’t ask for this, you can ignore this email — your password stays the same.',
+  ].join('\n');
+  await deliver(to, name, subject, text, link);
 }
 
 // One line for the /users page, so what the running app actually sees is
@@ -112,5 +144,5 @@ export function mailerStatus(): { ok: boolean; text: string } {
   if (backend === 'gmail-smtp') {
     return { ok: false, text: `Gmail SMTP (${gmailUser}) — blocked on Render free instances; BREVO_API_KEY is not set in this running app.` };
   }
-  return { ok: false, text: 'No email service configured — login links are only shown on screen.' };
+  return { ok: false, text: 'No email service configured — invitation and reset links are only shown on screen.' };
 }

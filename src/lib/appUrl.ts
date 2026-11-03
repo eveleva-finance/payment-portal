@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 
-// The public origin for links we hand out (login links). Behind Render's
+// The public origin for links we hand out (invitation/reset links). Behind Render's
 // proxy, req.url is the internal address (e.g. https://localhost:10000), so
 // it can't be trusted for anything a browser will open. Render sets
 // RENDER_EXTERNAL_URL on every web service; APP_URL overrides it.

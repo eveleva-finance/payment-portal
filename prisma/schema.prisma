@@ -544,11 +544,9 @@ model User {
   invitedBy String? // the inviting Super Admin's name, a snapshot not a relation
   createdAt DateTime @default(now())
 
-  // Nobody sets this at invite time — a new user has none, and can only
-  // ever sign in via a magic link until they set one themselves at
-  // /account. "salt:hash" (scrypt, src/lib/password.ts) — Node's built-in
-  // crypto, no new dependency for something this project otherwise has
-  // zero use for.
+  // Null until the user accepts their invitation by setting one (that's
+  // also what "Invited" vs "Active" on /users means). "salt:hash" (scrypt,
+  // src/lib/password.ts) — Node's built-in crypto, no new dependency.
   passwordHash String?
 
   loginTokens LoginToken[]
@@ -556,14 +554,23 @@ model User {
   @@map("users")
 }
 
-// A single-use, short-lived magic-link token. Only its SHA-256 hash is
-// stored — the raw token exists only in the emailed URL — so a database
-// read alone can never produce a usable login link.
+// INVITE: the invitation email's link (valid 7 days). RESET: "Forgot
+// password?" (valid 1 hour). Both open the same "set your password" page.
+enum TokenPurpose {
+  INVITE
+  RESET
+}
+
+// A single-use "set your password" token. Only its SHA-256 hash is stored —
+// the raw token exists only in the emailed URL — so a database read alone
+// can never produce a usable link. Opening the link never uses it up (mail
+// scanners open links too); only submitting the new password does.
 model LoginToken {
   id         String    @id @default(uuid())
   tokenHash  String    @unique
   userId     String
   user       User      @relation(fields: [userId], references: [id])
+  purpose    TokenPurpose @default(RESET)
   expiresAt  DateTime
   usedAt     DateTime?
   createdAt  DateTime  @default(now())
