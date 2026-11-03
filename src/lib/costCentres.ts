@@ -13,20 +13,40 @@ export function listCostCentres(): Promise<CostCentre[]> {
 
 export class CostCentreInputError extends Error {}
 
-export async function createCostCentre(user: CurrentUser, name: string, ownerUserId: string): Promise<CostCentre> {
-  if (!canManageCostCentres(user)) {
-    throw new CostCentreInputError('Only the Financial Controller, the CFO or the CEO may add a cost centre');
-  }
-  const trimmedName = name.trim();
-  if (!trimmedName) throw new CostCentreInputError('Enter a department/cost centre name');
+const MANAGE_DENIED = 'Only the Financial Controller, the CFO, the CEO or a Super Admin may manage cost centres';
 
-  // The owner is picked from Budget Owner accounts only — which also keeps
-  // §6b's "a Vendor Administrator must not also be a budget owner" true by
-  // construction (one role per user).
+// The owner is picked from Budget Owner accounts only — which also keeps
+// §6b's "a Vendor Administrator must not also be a budget owner" true by
+// construction (one role per user).
+async function findBudgetOwner(ownerUserId: string) {
   const owner = ownerUserId ? await prisma.user.findUnique({ where: { id: ownerUserId } }) : null;
   if (!owner || !owner.active || owner.role !== 'BUDGET_OWNER') {
     throw new CostCentreInputError('Select the budget owner — an active user with the Budget Owner role');
   }
+  return owner;
+}
+
+// Hands a department to another budget owner. Requests already waiting at
+// Owner Approval follow the department: the new owner approves them (the
+// approver is always derived from the cost centre). The old owner's
+// delegations for it stop applying. Simplification: owner changes aren't
+// journalled — cost centres have no history table in this demo.
+export async function setCostCentreOwner(user: CurrentUser, costCentreId: string, ownerUserId: string): Promise<CostCentre> {
+  if (!canManageCostCentres(user)) throw new CostCentreInputError(MANAGE_DENIED);
+  const owner = await findBudgetOwner(ownerUserId);
+  const costCentre = await prisma.costCentre.findUnique({ where: { id: costCentreId } });
+  if (!costCentre) throw new CostCentreInputError('Cost centre not found');
+  return prisma.costCentre.update({ where: { id: costCentreId }, data: { ownerName: owner.name } });
+}
+
+export async function createCostCentre(user: CurrentUser, name: string, ownerUserId: string): Promise<CostCentre> {
+  if (!canManageCostCentres(user)) {
+    throw new CostCentreInputError(MANAGE_DENIED);
+  }
+  const trimmedName = name.trim();
+  if (!trimmedName) throw new CostCentreInputError('Enter a department/cost centre name');
+
+  const owner = await findBudgetOwner(ownerUserId);
 
   const existing = await prisma.costCentre.findUnique({ where: { name: trimmedName } });
   if (existing) throw new CostCentreInputError(`A cost centre named "${trimmedName}" already exists`);

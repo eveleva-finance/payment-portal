@@ -1,13 +1,10 @@
 // Phase 3 (demo slice): seeds the first two cost centres. More are added
 // through the portal (/cost-centres) as the department list grows — these
-// two are just a starting point, not a hardcoded ceiling. Idempotent:
-// re-running upserts by name instead of duplicating rows. Run with
-// `npm run seed:cost-centres`.
-//
-// Owner names reuse the two names already seeded in src/lib/roles.ts as
-// RESTRICTED_ROLE_HOLDERS (placeholder budget-owner/CFO/payment_ops
-// names for the segregation-of-duties check) — they were always meant to
-// be real budget owners, not just names in a list.
+// two are just a starting point, not a hardcoded ceiling. Runs on every
+// boot (`npm run start`), so it only creates a missing row and never
+// touches an existing one — an owner assigned in the portal must survive
+// a restart. The owner names are placeholders until a Super Admin assigns
+// real Budget Owner accounts.
 
 import { PrismaClient } from '@prisma/client';
 
@@ -23,7 +20,7 @@ async function main() {
     await prisma.costCentre.upsert({
       where: { name: cc.name },
       create: cc,
-      update: { ownerName: cc.ownerName },
+      update: {},
     });
   }
   console.log(`Seeded ${COST_CENTRES.length} cost centres.`);

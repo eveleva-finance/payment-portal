@@ -41,7 +41,8 @@ export async function inviteUser(
   nameRaw: string,
   role: string,
   invitedByName: string,
-  origin: string
+  origin: string,
+  costCentreIds: string[] = []
 ): Promise<{ user: User } & LoginLinkResult> {
   const email = emailRaw.trim().toLowerCase();
   const name = nameRaw.trim();
@@ -58,8 +59,20 @@ export async function inviteUser(
   const sameName = await prisma.user.findFirst({ where: { name: { equals: name, mode: 'insensitive' } } });
   if (sameName) throw new UserInputError(`A user named "${sameName.name}" already exists — use a distinguishable name`);
 
-  const user = await prisma.user.create({
-    data: { email, name, role: role as UserRole, active: true, invitedBy: invitedByName },
+  // A Budget Owner can be handed their departments right away; this
+  // replaces whoever owned them before (same as "Change owner" on
+  // /cost-centres).
+  const ids = [...new Set(costCentreIds)];
+  if (ids.length && role !== 'BUDGET_OWNER') throw new UserInputError('Only a Budget Owner can own departments');
+  const departments = ids.length ? await prisma.costCentre.findMany({ where: { id: { in: ids }, active: true } }) : [];
+  if (departments.length !== ids.length) throw new UserInputError('Select valid, active departments');
+
+  const user = await prisma.$transaction(async (tx) => {
+    const created = await tx.user.create({
+      data: { email, name, role: role as UserRole, active: true, invitedBy: invitedByName },
+    });
+    if (ids.length) await tx.costCentre.updateMany({ where: { id: { in: ids } }, data: { ownerName: name } });
+    return created;
   });
 
   return { user, ...(await issueLink(user, origin)) };

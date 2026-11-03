@@ -26,7 +26,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 };
 
 export const ROLE_DESCRIPTIONS: Record<UserRole, string> = {
-  SUPER_ADMIN: 'Invites users and assigns roles at /users. Approves nothing.',
+  SUPER_ADMIN: 'Invites users and assigns roles at /users; gives Budget Owners their departments. Approves nothing.',
   CEO: 'Edits Thresholds; activates/revokes the Deputy CFO.',
   CFO: 'Decides at CFO Decision (release or approval); signs off, suspends and reactivates mandates; edits Thresholds; activates/revokes the Deputy CFO; adds cost centres.',
   DEPUTY_CFO: 'Acts exactly like the CFO, but only while the CEO or CFO has the deputy activated (Delegation page).',

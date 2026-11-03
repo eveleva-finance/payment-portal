@@ -259,6 +259,17 @@ tbody tr:hover td { background: #fafbfc; }
   letter-spacing: 0;
   margin-left: 6px;
 }
+.field-row label.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: 0;
+  margin: 6px 0;
+}
 .conf-high { color: var(--green); }
 .conf-mid { color: var(--amber); }
 .conf-low { color: var(--red); }

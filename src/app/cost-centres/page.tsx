@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/db';
 import { formatDateTime } from '@/lib/labels';
 import CostCentreCreateModal from '@/components/CostCentreCreateModal';
+import CostCentreOwnerAction from '@/components/CostCentreOwnerAction';
 import { requireUser } from '@/lib/auth';
 import { canManageCostCentres } from '@/lib/permissions';
 
@@ -17,6 +18,7 @@ export default async function CostCentresPage() {
     }),
   ]);
   const ownerNames = new Set(budgetOwners.map((u) => u.name.toLowerCase()));
+  const canManage = canManageCostCentres(me);
 
   return (
     <>
@@ -30,10 +32,10 @@ export default async function CostCentresPage() {
       <section className="panel">
         <div className="panel-head">
           <h2>All departments</h2>
-          {canManageCostCentres(me) ? (
+          {canManage ? (
             <CostCentreCreateModal budgetOwners={budgetOwners} />
           ) : (
-            <span className="hint">Only the Financial Controller, the CFO or the CEO can add one.</span>
+            <span className="hint">Only the Financial Controller, the CFO, the CEO or a Super Admin can add one.</span>
           )}
         </div>
         {costCentres.length === 0 ? (
@@ -46,6 +48,7 @@ export default async function CostCentresPage() {
                 <th>Budget owner</th>
                 <th>Status</th>
                 <th>Added</th>
+                {canManage && <th></th>}
               </tr>
             </thead>
             <tbody>
@@ -66,6 +69,16 @@ export default async function CostCentresPage() {
                     </span>
                   </td>
                   <td className="muted">{formatDateTime(cc.createdAt)}</td>
+                  {canManage && (
+                    <td>
+                      <CostCentreOwnerAction
+                        costCentreId={cc.id}
+                        costCentreName={cc.name}
+                        currentOwnerName={cc.ownerName}
+                        budgetOwners={budgetOwners}
+                      />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

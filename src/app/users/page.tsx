@@ -6,13 +6,22 @@ import UserInviteModal from '@/components/UserInviteModal';
 import UserToggleActiveAction from '@/components/UserToggleActiveAction';
 import UserLoginLinkAction from '@/components/UserLoginLinkAction';
 import { mailerStatus } from '@/lib/mailer';
+import { prisma } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
 export default async function UsersPage() {
   const me = await requireRole('SUPER_ADMIN');
-  const users = await listUsers();
+  const [users, costCentres] = await Promise.all([
+    listUsers(),
+    prisma.costCentre.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
+  ]);
   const mail = mailerStatus();
+  const budgetOwnerNames = new Set(
+    users.filter((u) => u.role === 'BUDGET_OWNER' && u.active).map((u) => u.name.toLowerCase())
+  );
+  const departmentsOf = (name: string) =>
+    costCentres.filter((cc) => cc.ownerName.toLowerCase() === name.toLowerCase()).map((cc) => cc.name);
 
   return (
     <>
@@ -28,7 +37,14 @@ export default async function UsersPage() {
       <section className="panel">
         <div className="panel-head">
           <h2>All users</h2>
-          <UserInviteModal />
+          <UserInviteModal
+            departments={costCentres.map((cc) => ({
+              id: cc.id,
+              name: cc.name,
+              ownerName: cc.ownerName,
+              ownerHasAccount: budgetOwnerNames.has(cc.ownerName.toLowerCase()),
+            }))}
+          />
         </div>
         {users.length === 0 ? (
           <div className="empty-state">No users yet — invite one.</div>
@@ -53,7 +69,17 @@ export default async function UsersPage() {
                     {u.id === me.id && <span className="hint ml-sm">(you)</span>}
                   </td>
                   <td className="mono">{u.email}</td>
-                  <td title={ROLE_DESCRIPTIONS[u.role]}>{ROLE_LABELS[u.role]}</td>
+                  <td title={ROLE_DESCRIPTIONS[u.role]}>
+                    {ROLE_LABELS[u.role]}
+                    {u.role === 'BUDGET_OWNER' &&
+                      (departmentsOf(u.name).length ? (
+                        <div className="hint">Owns: {departmentsOf(u.name).join(', ')}</div>
+                      ) : (
+                        <div className="hint" style={{ color: 'var(--amber)' }}>
+                          No department yet — assign one at Cost Centres
+                        </div>
+                      ))}
+                  </td>
                   <td className="muted">{u.invitedBy ?? '—'}</td>
                   <td className="muted">{formatDateTime(u.createdAt)}</td>
                   <td>

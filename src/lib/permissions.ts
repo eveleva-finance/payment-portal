@@ -62,7 +62,8 @@ export function isCeoOrCfo(user: CurrentUser): boolean {
 }
 
 // Not specified by the design doc beyond "Finance maintains" the cost
-// centre list — simplified to the FC plus the CEO/CFO.
+// centre list — simplified to the FC plus the CEO/CFO, and the Super Admin,
+// who invites budget owners and so has to be able to give them a department.
 export function canManageCostCentres(user: CurrentUser): boolean {
-  return isFinancialController(user) || isCeoOrCfo(user);
+  return isFinancialController(user) || isCeoOrCfo(user) || user.role === 'SUPER_ADMIN';
 }
