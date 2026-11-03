@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import Modal from './Modal';
-import UserInviteForm, { type InviteDepartment } from './UserInviteForm';
+import UserInviteForm from './UserInviteForm';
+import type { InviteDepartment } from './RoleFields';
 
 export default function UserInviteModal({ departments }: { departments: InviteDepartment[] }) {
   const [open, setOpen] = useState(false);

@@ -128,6 +128,7 @@ export async function requireApiRole(role: UserRole | UserRole[]): Promise<Curre
 
 // Sets the signed session cookie — call after a successful sign-in.
 export async function createSession(userId: string): Promise<void> {
+  await prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
   const store = await cookies();
   store.set(SESSION_COOKIE_NAME, signSessionCookie(userId), {
     httpOnly: true,

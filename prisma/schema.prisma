@@ -549,6 +549,10 @@ model User {
   // src/lib/password.ts) — Node's built-in crypto, no new dependency.
   passwordHash String?
 
+  // Set on every successful sign-in (password, or saving a password from
+  // an invitation/reset link) — shown on /users.
+  lastLoginAt DateTime?
+
   loginTokens LoginToken[]
 
   @@map("users")

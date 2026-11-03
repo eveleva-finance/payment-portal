@@ -5,6 +5,8 @@ import { ROLE_LABELS, ROLE_DESCRIPTIONS } from '@/lib/userRoles';
 import UserInviteModal from '@/components/UserInviteModal';
 import UserToggleActiveAction from '@/components/UserToggleActiveAction';
 import UserLoginLinkAction from '@/components/UserLoginLinkAction';
+import UserEditRoleAction from '@/components/UserEditRoleAction';
+import UserCancelInviteAction from '@/components/UserCancelInviteAction';
 import { mailerStatus } from '@/lib/mailer';
 import { prisma } from '@/lib/db';
 
@@ -22,6 +24,12 @@ export default async function UsersPage() {
   );
   const departmentsOf = (name: string) =>
     costCentres.filter((cc) => cc.ownerName.toLowerCase() === name.toLowerCase()).map((cc) => cc.name);
+  const departments = costCentres.map((cc) => ({
+    id: cc.id,
+    name: cc.name,
+    ownerName: cc.ownerName,
+    ownerHasAccount: budgetOwnerNames.has(cc.ownerName.toLowerCase()),
+  }));
 
   return (
     <>
@@ -37,14 +45,7 @@ export default async function UsersPage() {
       <section className="panel">
         <div className="panel-head">
           <h2>All users</h2>
-          <UserInviteModal
-            departments={costCentres.map((cc) => ({
-              id: cc.id,
-              name: cc.name,
-              ownerName: cc.ownerName,
-              ownerHasAccount: budgetOwnerNames.has(cc.ownerName.toLowerCase()),
-            }))}
-          />
+          <UserInviteModal departments={departments} />
         </div>
         {users.length === 0 ? (
           <div className="empty-state">No users yet — invite one.</div>
@@ -55,9 +56,9 @@ export default async function UsersPage() {
                 <th>Name</th>
                 <th>Email</th>
                 <th>Role</th>
-                <th>Invited by</th>
-                <th>Added</th>
                 <th>Status</th>
+                <th>Last sign-in</th>
+                <th>Invited</th>
                 <th></th>
               </tr>
             </thead>
@@ -76,12 +77,10 @@ export default async function UsersPage() {
                         <div className="hint">Owns: {departmentsOf(u.name).join(', ')}</div>
                       ) : (
                         <div className="hint" style={{ color: 'var(--amber)' }}>
-                          No department yet — assign one at Cost Centres
+                          No department yet — use Edit role
                         </div>
                       ))}
                   </td>
-                  <td className="muted">{u.invitedBy ?? '—'}</td>
-                  <td className="muted">{formatDateTime(u.createdAt)}</td>
                   <td>
                     {!u.active ? (
                       <span className="status-pill status-REJECTED">Deactivated</span>
@@ -93,11 +92,21 @@ export default async function UsersPage() {
                       </span>
                     )}
                   </td>
+                  <td className="muted">{u.lastLoginAt ? formatDateTime(u.lastLoginAt) : 'Never'}</td>
+                  <td className="muted">
+                    {formatDateTime(u.createdAt)}
+                    {u.invitedBy && <div className="hint">by {u.invitedBy}</div>}
+                  </td>
                   <td>
                     {u.id !== me.id && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <UserEditRoleAction userId={u.id} userName={u.name} currentRole={u.role} departments={departments} />
                         {u.active && <UserLoginLinkAction userId={u.id} invited={!u.passwordHash} />}
-                        <UserToggleActiveAction userId={u.id} active={u.active} />
+                        {u.active && !u.passwordHash ? (
+                          <UserCancelInviteAction userId={u.id} userName={u.name} />
+                        ) : (
+                          <UserToggleActiveAction userId={u.id} active={u.active} />
+                        )}
                       </div>
                     )}
                   </td>
@@ -108,25 +117,6 @@ export default async function UsersPage() {
         )}
       </section>
 
-      <section className="panel">
-        <h2>What each role can do</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Role</th>
-              <th>Can do</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(Object.keys(ROLE_LABELS) as Array<keyof typeof ROLE_LABELS>).map((role) => (
-              <tr key={role}>
-                <th>{ROLE_LABELS[role]}</th>
-                <td>{ROLE_DESCRIPTIONS[role]}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
     </>
   );
 }
