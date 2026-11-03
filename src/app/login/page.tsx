@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
-import { getCurrentUser } from '@/lib/auth';
+import { getCurrentUser, openRequesterSignupEnabled } from '@/lib/auth';
 import LoginForm from '@/components/LoginForm';
+import RequesterQuickSignIn from '@/components/RequesterQuickSignIn';
 
 export default async function LoginPage() {
   const user = await getCurrentUser();
@@ -13,6 +14,16 @@ export default async function LoginPage() {
       <section className="panel panel-form">
         <LoginForm />
       </section>
+      {openRequesterSignupEnabled() && (
+        <section className="panel panel-form">
+          <h2>Just submitting an invoice?</h2>
+          <p className="hint">
+            Continue with your email — no invitation or password needed. You&apos;ll be signed in as a Requester: you can
+            upload invoices and follow their status. (Test mode — anyone can use this.)
+          </p>
+          <RequesterQuickSignIn />
+        </section>
+      )}
     </div>
   );
 }

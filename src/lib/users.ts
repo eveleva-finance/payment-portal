@@ -139,7 +139,7 @@ export async function changeUserRole(actor: { id: string }, id: string, roleRaw:
 export async function cancelInvitation(actor: { id: string }, id: string): Promise<void> {
   const user = await prisma.user.findUnique({ where: { id } });
   if (!user) throw new UserInputError('User not found');
-  if (id === actor.id || user.passwordHash) {
+  if (id === actor.id || user.passwordHash || user.lastLoginAt) {
     throw new UserInputError('Only an invitation that hasn’t been accepted yet can be cancelled — deactivate this user instead');
   }
   await assertOwnsNoDepartments(user, 'cancel the invitation');
