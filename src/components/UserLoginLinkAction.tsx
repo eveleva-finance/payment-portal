@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import LoginLinkBox, { type LoginLinkInfo } from './LoginLinkBox';
 
-export default function UserLoginLinkAction({ userId, invited }: { userId: string; invited: boolean }) {
+export default function UserLoginLinkAction({ userId, label }: { userId: string; label: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState<LoginLinkInfo | null>(null);
@@ -26,7 +26,7 @@ export default function UserLoginLinkAction({ userId, invited }: { userId: strin
   return (
     <div>
       <button className="secondary" disabled={busy} onClick={act}>
-        {busy ? '…' : invited ? 'Resend invitation' : 'Send password reset'}
+        {busy ? '…' : label}
       </button>
       {error && (
         <div className="hint" style={{ color: 'var(--red)' }}>

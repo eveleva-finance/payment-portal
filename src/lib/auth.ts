@@ -253,6 +253,40 @@ export async function setPasswordWithLink(rawToken: string, newPassword: string)
   return link.user;
 }
 
+// TEST MODE (OPEN_REQUESTER_SIGNUP=true): anyone, with any email domain,
+// can sign in as a Requester with just their email — no invitation, no
+// password, no email round-trip — so the demo can be tried without a set
+// of work accounts. Disclosed simplification: the email is NOT verified,
+// so anyone can act as any Requester; it's safe only because a Requester
+// can do nothing beyond raising and confirming their own requests.
+// Accounts with any other role, or a Requester who chose a password,
+// still need their password. Long-term this becomes "Sign in with Google"
+// for the company domain (README → Pending).
+export function openRequesterSignupEnabled(): boolean {
+  return process.env.OPEN_REQUESTER_SIGNUP?.trim().toLowerCase() === 'true';
+}
+
+export async function requesterQuickSignIn(emailRaw: string, nameRaw: string): Promise<CurrentUser> {
+  if (!openRequesterSignupEnabled()) throw new AuthInputError('Quick sign-in for requesters is turned off');
+  const email = normalizeEmail(emailRaw);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AuthInputError('Enter a valid email address');
+
+  let user = await prisma.user.findUnique({ where: { email } });
+  if (user) {
+    if (!user.active) throw new AuthInputError('This account has been deactivated.');
+    if (user.role !== 'REQUESTER' || user.passwordHash) {
+      throw new AuthInputError('This account signs in with a password — use the form above.');
+    }
+  } else {
+    const name = nameRaw.trim();
+    if (!name) throw new AuthInputError('First time here? Enter your name too.');
+    const sameName = await prisma.user.findFirst({ where: { name: { equals: name, mode: 'insensitive' } } });
+    if (sameName) throw new AuthInputError(`Someone named "${sameName.name}" is already registered — add an initial or your department`);
+    user = await prisma.user.create({ data: { email, name, role: 'REQUESTER', active: true } });
+  }
+  return { id: user.id, email: user.email, name: user.name, role: user.role };
+}
+
 // One generic error for every failure reason (no account, wrong password,
 // no password set, deactivated) — unlike requestPasswordLink's specific
 // "not invited" message, a password attempt shouldn't tell a guesser which

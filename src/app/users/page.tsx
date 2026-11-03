@@ -84,7 +84,7 @@ export default async function UsersPage() {
                   <td>
                     {!u.active ? (
                       <span className="status-pill status-REJECTED">Deactivated</span>
-                    ) : u.passwordHash ? (
+                    ) : u.passwordHash || u.lastLoginAt ? (
                       <span className="status-pill status-APPROVED">Active</span>
                     ) : (
                       <span className="status-pill status-OWNER_APPROVAL" title="Hasn't chosen a password yet">
@@ -95,14 +95,21 @@ export default async function UsersPage() {
                   <td className="muted">{u.lastLoginAt ? formatDateTime(u.lastLoginAt) : 'Never'}</td>
                   <td className="muted">
                     {formatDateTime(u.createdAt)}
-                    {u.invitedBy && <div className="hint">by {u.invitedBy}</div>}
+                    <div className="hint">{u.invitedBy ? `by ${u.invitedBy}` : 'signed up themselves'}</div>
                   </td>
                   <td>
                     {u.id !== me.id && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                         <UserEditRoleAction userId={u.id} userName={u.name} currentRole={u.role} departments={departments} />
-                        {u.active && <UserLoginLinkAction userId={u.id} invited={!u.passwordHash} />}
-                        {u.active && !u.passwordHash ? (
+                        {u.active && (
+                          <UserLoginLinkAction
+                            userId={u.id}
+                            label={
+                              u.passwordHash ? 'Send password reset' : u.lastLoginAt ? 'Send set-password link' : 'Resend invitation'
+                            }
+                          />
+                        )}
+                        {u.active && !u.passwordHash && !u.lastLoginAt ? (
                           <UserCancelInviteAction userId={u.id} userName={u.name} />
                         ) : (
                           <UserToggleActiveAction userId={u.id} active={u.active} />
