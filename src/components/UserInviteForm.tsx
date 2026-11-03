@@ -3,15 +3,8 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { UserRole } from '@prisma/client';
-import { USER_ROLES, ROLE_LABELS } from '@/lib/userRoles';
 import LoginLinkBox, { type LoginLinkInfo } from './LoginLinkBox';
-
-export interface InviteDepartment {
-  id: string;
-  name: string;
-  ownerName: string;
-  ownerHasAccount: boolean;
-}
+import RoleFields, { type InviteDepartment } from './RoleFields';
 
 export default function UserInviteForm({
   departments,
@@ -91,40 +84,14 @@ export default function UserInviteForm({
           <input id="ui-name" type="text" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
       </div>
-      <div className="field-row">
-        <label htmlFor="ui-role">Role</label>
-        <select id="ui-role" value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
-          {USER_ROLES.map((r) => (
-            <option key={r} value={r}>
-              {ROLE_LABELS[r]}
-            </option>
-          ))}
-        </select>
-      </div>
-      {role === 'BUDGET_OWNER' && (
-        <div className="field-row">
-          <label>Departments they own — they approve these departments&apos; requests</label>
-          {departments.length === 0 && <p className="hint">No departments yet — add them at Cost Centres.</p>}
-          {departments.map((d) => (
-            <label key={d.id} className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={costCentreIds.includes(d.id)}
-                onChange={(e) =>
-                  setCostCentreIds((prev) => (e.target.checked ? [...prev, d.id] : prev.filter((id) => id !== d.id)))
-                }
-              />
-              {d.name}
-              <span className="muted">
-                {' '}
-                — now {d.ownerName}
-                {d.ownerHasAccount ? '' : ' (no account)'}
-              </span>
-            </label>
-          ))}
-          <p className="hint">Ticking a department makes this person its owner instead of the current one. You can also change it later at Cost Centres.</p>
-        </div>
-      )}
+      <RoleFields
+        idPrefix="ui"
+        role={role}
+        onRole={setRole}
+        departments={departments}
+        costCentreIds={costCentreIds}
+        onCostCentreIds={setCostCentreIds}
+      />
       <div className="actions">
         <button type="submit" className="primary" disabled={busy}>
           {busy ? 'Inviting…' : 'Invite user'}
