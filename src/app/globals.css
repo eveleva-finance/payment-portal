@@ -125,6 +125,16 @@ a:hover { text-decoration: underline; }
 }
 
 h1 { font-size: 20px; margin: 0 0 4px; font-weight: 600; }
+/* The page title stays at the top while the page scrolls (inside the app
+   shell only — the sign-in pages have no .content). */
+.content > h1 {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--bg);
+  margin: -14px 0 4px;
+  padding: 14px 0 10px;
+}
 h2 { font-size: 15px; margin: 0 0 14px; font-weight: 600; }
 p.lead { color: var(--muted); margin-top: 0; font-size: 14px; }
 
