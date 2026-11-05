@@ -177,7 +177,7 @@ export default function RequestDetail({
       <div className="grid-2">
         {request.noInvoice ? (
           <section className="panel">
-            <h2>No invoice (§9a)</h2>
+            <h2>No invoice</h2>
             <div className="notice notice-warn">
               <strong>Reason:</strong> {findNoInvoiceReason(request.noInvoiceReasonCode)?.label ?? request.noInvoiceReasonCode}
               {request.noInvoiceNote && <p>{request.noInvoiceNote}</p>}
@@ -544,7 +544,7 @@ function ReviewPanel({
             </button>
           </div>
 
-          <h2 style={{ marginTop: 20 }}>Re-code (§5)</h2>
+          <h2 style={{ marginTop: 20 }}>Re-code</h2>
           {recodeBarred ? (
             <p className="hint">
               This is a matched mandate draw — its coding comes from the mandate, not the FC. Supersede the mandate

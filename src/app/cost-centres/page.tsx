@@ -24,7 +24,7 @@ export default async function CostCentresPage() {
     <>
       <h1>Cost Centres</h1>
       <p className="lead">
-        The budget-owner ↔ cost-centre mapping (§5). Every request is coded to one of these, and its budget owner
+        Departments and their budget owners. Every request is coded to one of these, and its budget owner
         approves it first. A department whose owner has no active Budget Owner account skips that step and needs a
         CFO approval instead.
       </p>

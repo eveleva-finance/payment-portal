@@ -29,7 +29,7 @@ export const ROUTING_CONFIG_KEYS: ConfigKeyDef[] = [
     key: 'cfo_release_threshold_usd',
     type: 'number',
     label: 'CFO release threshold (USD)',
-    description: 'At or above this amount, the CFO releases the payment rather than the FC alone (§5 stage 3).',
+    description: 'At or above this amount, the CFO releases the payment rather than the FC alone.',
     seeded: 10000,
   },
   {
@@ -107,14 +107,14 @@ export const ROUTING_CONFIG_KEYS: ConfigKeyDef[] = [
     key: 'vendor_two_verifier_threshold_usd',
     type: 'number',
     label: 'Vendor second-verifier threshold (USD)',
-    description: 'Above this, a new or changed beneficiary needs a second verifier and a callback (§6a).',
+    description: 'Above this, a new or changed beneficiary needs a second verifier.',
     seeded: 10000,
   },
   {
     key: 'no_invoice_max_usd',
     type: 'number',
     label: 'No-invoice route cap (USD)',
-    description: 'Hard ceiling on the no-invoice route (§9a). Above it the route is unavailable.',
+    description: 'Highest amount allowed without an invoice.',
     seeded: 1000,
   },
   {
@@ -211,7 +211,7 @@ export async function updateConfig(user: CurrentUser, reason: string, changes: C
   }
   const trimmedActor = user.name;
   const trimmedReason = reason.trim();
-  if (!trimmedReason) throw new ConfigEditError('A reason is required for every change (§3)');
+  if (!trimmedReason) throw new ConfigEditError('A reason is required for every change');
 
   const keys = Object.keys(changes);
   if (!keys.length) throw new ConfigEditError('No changes submitted');
