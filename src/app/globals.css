@@ -53,6 +53,12 @@ a:hover { text-decoration: underline; }
   display: flex;
   flex-direction: column;
   gap: 2px;
+  /* Pinned to the viewport: the page scrolls, the sidebar (and Log out at
+     its bottom) stays put. On a short screen only the menu itself scrolls. */
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  align-self: flex-start;
 }
 
 .sidebar-logo {
@@ -62,7 +68,7 @@ a:hover { text-decoration: underline; }
 }
 .sidebar-logo-mark { height: 18px; width: auto; color: var(--text); flex-shrink: 0; }
 
-.sidebar-nav { display: flex; flex-direction: column; gap: 2px; }
+.sidebar-nav { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 
 .nav-item {
   display: flex;
@@ -98,6 +104,7 @@ a:hover { text-decoration: underline; }
 
 .signed-in-as {
   margin-top: auto;
+  flex-shrink: 0;
   padding: 12px 10px 4px;
   border-top: 1px solid var(--border);
   display: flex;
