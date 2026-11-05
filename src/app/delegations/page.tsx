@@ -29,8 +29,7 @@ export default async function DelegationsPage() {
     <>
       <h1>Delegation</h1>
       <p className="lead">
-        §7 &quot;Delegation&quot; and &quot;The Deputy CFO sees the same console&quot; — standing in for a budget
-        owner or the CFO without stalling their cost centre or the CFO Decision queue while they&apos;re away.
+        Standing in for a budget owner or the CFO while they&apos;re away, so their requests don&apos;t stall.
       </p>
 
       <section className="panel">

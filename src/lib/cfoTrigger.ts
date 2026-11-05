@@ -46,7 +46,7 @@ export async function evaluateCfoTrigger(input: CfoTriggerInput): Promise<CfoTri
   // true here too, since it's checked first and unconditionally, with no
   // config key backing it.
   if (input.noInvoice) {
-    approvalReasons.push('No invoice (§9a) — reserved CFO approval, always required');
+    approvalReasons.push('No invoice — always needs CFO approval');
   }
   // §5: "a cost centre with no mapped budget owner" — nobody else had the
   // standing to approve this spend (set at confirmation).

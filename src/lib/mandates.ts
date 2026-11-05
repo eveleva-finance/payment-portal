@@ -86,7 +86,7 @@ export async function createMandate(user: CurrentUser, input: CreateMandateInput
   const validTo = input.validTo ? new Date(input.validTo) : null;
   if (!validFrom || Number.isNaN(validFrom.getTime())) throw new MandateInputError('Enter a valid "valid from" date');
   if (!validTo || Number.isNaN(validTo.getTime())) {
-    throw new MandateInputError('Enter a valid "valid to" date — a mandate must have an end date (§3)');
+    throw new MandateInputError('Enter a valid "valid to" date — a mandate must have an end date');
   }
   if (validFrom > validTo) throw new MandateInputError('"Valid from" must be on or before "valid to"');
 

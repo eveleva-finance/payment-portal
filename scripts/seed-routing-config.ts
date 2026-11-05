@@ -31,7 +31,7 @@ async function main() {
     await prisma.configVersion.create({
       data: {
         changedBy: 'system',
-        reason: 'Initial seed from payment-request-portal-design.md §3',
+        reason: 'Initial values',
         diff: diff as Prisma.InputJsonValue,
       },
     });

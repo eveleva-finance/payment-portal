@@ -18,9 +18,8 @@ export default async function BankExportTemplatesPage() {
     <>
       <h1>Bank Export Templates</h1>
       <p className="lead">
-        Config only — one row per bank × format, per the design doc&apos;s <code className="mono">bank_export_templates</code>{' '}
-        (§3). Adding a bank here is meant to be a config row, not a code change. Nothing in this demo reads these
-        rows yet: assembling and actually exporting a batch file to a bank is Phase 4.
+        Reference only — one row per bank and file format. Nothing uses these yet: exporting payment files to a
+        bank comes later.
       </p>
 
       {templates.length === 0 ? (

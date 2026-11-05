@@ -384,12 +384,12 @@
 ### TC31 — Создание: закрытый список причин и обязательная заметка для "Other"
 
 **Шаги:**
-1. На главной странице найди блок **"No invoice? (§9a)"**.
+1. На главной странице найди блок **"No invoice"**.
 2. В выпадающем списке "Reason" выбери `Other, with the FC's prior agreement`.
 3. Нажми **Submit without an invoice**, не заполняя заметку.
 4. Впиши в появившееся поле заметку, например `Courier reimbursement, agreed with Demo FC`, нажми ещё раз.
 
-**Ожидаемый результат:** шаг 2 — под списком появляется текстовое поле "Note (required)". Шаг 3 — ошибка `"Other, with the FC's prior agreement" requires a note — what it is, and which FC agreed`. Шаг 4 — заявка создаётся и открывается её страница сразу в статусе **Awaiting Confirmation**, слева вместо PDF — панель **"No invoice (§9a)"** с причиной и текстом заметки.
+**Ожидаемый результат:** шаг 2 — под списком появляется текстовое поле "Note (required)". Шаг 3 — ошибка `"Other, with the FC's prior agreement" requires a note — what it is, and which FC agreed`. Шаг 4 — заявка создаётся и открывается её страница сразу в статусе **Awaiting Confirmation**, слева вместо PDF — панель **"No invoice"** с причиной и текстом заметки.
 
 ---
 
@@ -412,7 +412,7 @@
 **Шаги:**
 1. Верифицируй бенефициара при необходимости (`Jordan Blake`), нажми **Approve** на FC Review.
 
-**Ожидаемый результат:** несмотря на маленькую сумму и отсутствие cost centre, статус становится **CFO Decision** в режиме **Approval**, причина — `No invoice (§9a) — reserved CFO approval, always required`. Этот триггер не настраивается — он не читается из routing_config и не может быть выключен ни при каких значениях порогов.
+**Ожидаемый результат:** несмотря на маленькую сумму и отсутствие cost centre, статус становится **CFO Decision** в режиме **Approval**, причина — `No invoice — always needs CFO approval`. Этот триггер не настраивается — он не читается из routing_config и не может быть выключен ни при каких значениях порогов.
 
 ---
 
@@ -422,7 +422,7 @@
 1. Открой любую no-invoice заявку.
 2. Попробуй открыть напрямую `/api/files/<id заявки>` в новой вкладке.
 
-**Ожидаемый результат:** на странице заявки нет iframe с PDF — вместо него текстовый блок "No invoice (§9a)" с причиной. Прямой запрос к `/api/files/<id>` возвращает `404` с ошибкой `No file attached to this request (§9a no-invoice route)`.
+**Ожидаемый результат:** на странице заявки нет iframe с PDF — вместо него текстовый блок "No invoice" с причиной. Прямой запрос к `/api/files/<id>` возвращает `404` с ошибкой `No file attached to this request (§9a no-invoice route)`.
 
 ---
 
@@ -432,7 +432,7 @@
 
 **Шаги:**
 1. Загрузи любой счёт, подтверди **без** cost centre (или с одной из двух), чтобы заявка дошла до **FC Review**.
-2. Прокрути вниз до блока **"Re-code (§5)"** на экране FC Review.
+2. Прокрути вниз до блока **"Re-code"** на экране FC Review.
 3. Нажми **Re-code**, не выбирая cost centre и не вписывая комментарий.
 4. Выбери cost centre `IT (Avery Chen)` (или любую, отличную от текущей), но без комментария, нажми **Re-code**.
 5. Впиши комментарий, например `This is IT department spend`, нажми **Re-code** ещё раз.

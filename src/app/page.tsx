@@ -23,8 +23,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     <>
       <h1>Payment Requests</h1>
       <p className="lead">
-        Phase 1 demo: upload a PDF invoice → fields auto-fill → review and confirm → statuses through Approved →
-        audit journal.
+        Upload a PDF invoice → fields fill in automatically → review and confirm → it goes for approval.
       </p>
 
       <section className="panel">

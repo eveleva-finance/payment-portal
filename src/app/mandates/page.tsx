@@ -32,10 +32,9 @@ export default async function MandatesPage() {
     <>
       <h1>Mandates</h1>
       <p className="lead">
-        §5&apos;s standing CFO + budget-owner pre-approval for recurring payments (§3 <code>payment_mandates</code>) —
-        a matching draw within tolerance skips Owner Approval entirely and goes straight to FC Review. A draw outside
-        tolerance, or against a suspended mandate, takes the ordinary chain but always reaches the CFO (see the
-        &quot;Mandate deviation&quot; reason on CFO Decision).
+        A standing approval for a recurring payment, signed by the budget owner and the CFO. An invoice that matches
+        it skips the budget owner and goes straight to FC Review. One that doesn&apos;t match (different amount, or
+        the mandate is suspended) takes the normal route and always ends with the CFO.
       </p>
 
       <section className="panel">

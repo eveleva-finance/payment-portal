@@ -9,9 +9,9 @@ export default function NoInvoiceModal() {
   return (
     <>
       <button type="button" className="outline" onClick={() => setOpen(true)}>
-        No invoice? (§9a)
+        No invoice
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title="No invoice (§9a)">
+      <Modal open={open} onClose={() => setOpen(false)} title="No invoice">
         <NoInvoiceForm onSuccess={() => setOpen(false)} />
       </Modal>
     </>

@@ -18,10 +18,8 @@ export default async function RoutingConfigPage() {
     <>
       <h1>Thresholds &amp; Routing Config</h1>
       <p className="lead">
-        §3&apos;s <code>routing_config</code> — editable by the CEO and the CFO and by nobody else, with a reason
-        required on every change. Most of these keys have no reader yet (the CFO Decision stage, SLAs, mandates and
-        the no-invoice route are later Phase 3 work) — this is the configuration surface itself, seeded from the
-        design doc&apos;s default values.
+        The amounts and rules that decide where a request goes — for example, from which amount the CFO has to
+        decide. Only the CEO and the CFO can change them, and every change needs a reason.
       </p>
 
       <section className="panel panel-form">
