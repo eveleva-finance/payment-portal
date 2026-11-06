@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import CurrencyInput from './CurrencyInput';
+import AmountInput from './AmountInput';
 
 export interface MandateFormCostCentre {
   id: string;
@@ -86,12 +87,12 @@ export default function MandateForm({
         </div>
         <div className="field-row">
           <label htmlFor="m-amount">Approved amount</label>
-          <input id="m-amount" type="text" inputMode="decimal" value={values.amount} onChange={(e) => set('amount', e.target.value)} />
+          <AmountInput id="m-amount" value={values.amount} onChange={(v) => set('amount', v)} />
         </div>
       </div>
       <div className="row-2">
         <div className="field-row">
-          <label htmlFor="m-tolerance">Tolerance % (blank = routing_config default)</label>
+          <label htmlFor="m-tolerance">Tolerance % (blank = default from Thresholds)</label>
           <input id="m-tolerance" type="text" inputMode="decimal" value={values.tolerancePct} onChange={(e) => set('tolerancePct', e.target.value)} />
         </div>
         <div className="field-row">

@@ -18,6 +18,7 @@ import { needsSecondVerifier } from '@/lib/roles';
 import { requiresPurposeCode, PURPOSE_CODES_BY_CURRENCY } from '@/lib/purposeCodes';
 import { findNoInvoiceReason } from '@/lib/noInvoiceReasons';
 import CurrencyInput from './CurrencyInput';
+import AmountInput from './AmountInput';
 
 export interface SerializedEvent {
   id: string;
@@ -344,6 +345,8 @@ function ConfirmPanel({
                 <textarea id={f.key} value={values[f.key]} onChange={(e) => set(f.key, e.target.value)} />
               ) : f.key === 'currency' ? (
                 <CurrencyInput id={f.key} value={values[f.key]} onChange={(v) => set(f.key, v)} />
+              ) : f.key === 'amount' ? (
+                <AmountInput id={f.key} value={values[f.key]} onChange={(v) => set(f.key, v)} />
               ) : (
                 <input
                   id={f.key}
