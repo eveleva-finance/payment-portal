@@ -37,7 +37,7 @@ export default async function MandatesPage() {
         the mandate is suspended) takes the normal route and always ends with the CFO.
       </p>
 
-      <section className="panel">
+      <section className="panel sticky-list">
         <div className="panel-head">
           <h2>All mandates</h2>
           {ownCostCentres.length ? (

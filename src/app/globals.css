@@ -133,6 +133,28 @@ h1 { font-size: 20px; margin: 0 0 4px; font-weight: 600; }
   background: var(--bg);
   margin: -14px 0 4px;
   padding: 14px 0 10px;
+  line-height: 24px; /* fixed, so the title is exactly --sticky-title-h tall */
+}
+
+/* A list panel whose header row ("All users" + its button) and table
+   column headings stay pinned under the page title while the rows scroll.
+   Heights are fixed so each sticky layer knows where the one above ends. */
+:root { --sticky-title-h: 48px; --sticky-head-h: 46px; }
+.sticky-list > .panel-head,
+.sticky-list > h2 {
+  position: sticky;
+  top: var(--sticky-title-h);
+  z-index: 4;
+  height: var(--sticky-head-h);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  background: inherit;
+}
+.sticky-list thead th {
+  position: sticky;
+  top: calc(var(--sticky-title-h) + var(--sticky-head-h));
+  z-index: 3;
 }
 h2 { font-size: 15px; margin: 0 0 14px; font-weight: 600; }
 p.lead { color: var(--muted); margin-top: 0; font-size: 14px; }

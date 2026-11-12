@@ -42,7 +42,7 @@ export default async function UsersPage() {
 
       <div className={`notice ${mail.ok ? 'notice-good' : 'notice-warn'}`}>Email delivery: {mail.text}</div>
 
-      <section className="panel">
+      <section className="panel sticky-list">
         <div className="panel-head">
           <h2>All users</h2>
           <UserInviteModal departments={departments} />
