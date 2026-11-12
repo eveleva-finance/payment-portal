@@ -5,10 +5,18 @@ import { STATUS_LABELS, formatMoney, formatDate, formatDateTime } from '@/lib/la
 import NewRequestModal from '@/components/NewRequestModal';
 import NoInvoiceModal from '@/components/NoInvoiceModal';
 import RequestFilters, { type RequestFilterValues } from '@/components/RequestFilters';
+import { getConfigValue } from '@/lib/routingConfig';
+import { isBeneficiaryVerified } from '@/lib/roles';
 
 export const dynamic = 'force-dynamic';
 
 const PAGE_SIZE = 10;
+
+// What a list row shows besides the request itself.
+const ROW_INCLUDE = {
+  costCentre: { select: { name: true } },
+  beneficiary: { select: { verified: true, secondVerifiedBy: true } },
+} satisfies Prisma.PaymentRequestInclude;
 
 // Status tabs. EXTRACTING lasts only a few seconds after upload, so it
 // has no tab of its own (those requests show under All).
@@ -142,6 +150,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       select: { id: true, name: true },
     }),
   ]);
+  const twoVerifierThresholdUsd = await getConfigValue<number>('vendor_two_verifier_threshold_usd');
 
   const countFor = (statuses: RequestStatus[] | null) =>
     byStatus.filter((s) => !statuses || statuses.includes(s.status)).reduce((sum, s) => sum + s._count._all, 0);
@@ -151,7 +160,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const page = Number.isNaN(requested) ? 1 : Math.min(Math.max(requested, 1), pageCount);
   const requests = await prisma.paymentRequest.findMany({
     where,
-    include: { costCentre: { select: { name: true } } },
+    include: ROW_INCLUDE,
     orderBy: { number: 'desc' },
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
@@ -229,7 +238,18 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             </thead>
             <tbody>
               {requests.map((r) => (
-                <RequestRow key={r.id} request={r} />
+                <RequestRow
+                  key={r.id}
+                  request={r}
+                  verified={isBeneficiaryVerified(
+                    {
+                      beneficiaryStatus: r.beneficiaryStatus,
+                      amount: r.amount?.toString(),
+                      beneficiary: r.beneficiary,
+                    },
+                    twoVerifierThresholdUsd
+                  )}
+                />
               ))}
             </tbody>
           </table>
@@ -259,13 +279,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   );
 }
 
-type RequestWithCostCentre = Prisma.PaymentRequestGetPayload<{
-  include: { costCentre: { select: { name: true } } };
-}>;
+type RequestRowData = Prisma.PaymentRequestGetPayload<{ include: typeof ROW_INCLUDE }>;
 
 // The whole row opens the request: every cell is the same link (only the
 // first one is a tab stop, so keyboard users don't tab through every cell).
-function RequestRow({ request }: { request: RequestWithCostCentre }) {
+function RequestRow({ request, verified }: { request: RequestRowData; verified: boolean }) {
   const href = `/requests/${request.id}`;
   const cell = (content: React.ReactNode, className?: string, first = false) => (
     <td className={`row-link ${className ?? ''}`}>
@@ -280,6 +298,11 @@ function RequestRow({ request }: { request: RequestWithCostCentre }) {
       {cell(
         <>
           {request.vendorName ?? <span className="muted">—</span>}
+          {verified && (
+            <span className="verified-badge ml-sm" title="Bank details verified by a Vendor Administrator">
+              ✓ Verified
+            </span>
+          )}
           {request.noInvoice && <span className="hint ml-sm">no invoice</span>}
         </>
       )}
