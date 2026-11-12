@@ -333,6 +333,8 @@ td.row-link:first-child > a { color: var(--accent); font-weight: 600; }
   margin: 6px 0;
 }
 .req { color: var(--red); margin-left: 3px; text-transform: none; }
+.field-row.has-error input, .field-row.has-error textarea, .field-row.has-error select { border-color: var(--red); background: var(--red-bg); }
+.field-error { color: var(--red); font-size: 12.5px; margin-top: 5px; }
 .conf-high { color: var(--green); }
 .conf-mid { color: var(--amber); }
 .conf-low { color: var(--red); }
