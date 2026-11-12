@@ -123,8 +123,26 @@ const FIELD_META: Array<{ key: FieldKey; label: string; type: 'text' | 'date' | 
   { key: 'vendorBankCode', label: 'Local bank code (ABA / MFO / sort code)', type: 'text' },
   { key: 'vendorBankName', label: 'Beneficiary bank', type: 'text' },
   { key: 'vendorBankAddress', label: 'Bank address', type: 'text', wide: true },
-  { key: 'description', label: 'Payment purpose', type: 'textarea', wide: true },
+  { key: 'description', label: 'Describe Business Need', type: 'textarea', wide: true },
 ];
+
+// Required at confirmation — mirrors the checks in confirm/route.ts.
+// Invoice number/date only when there is an invoice; IBAN and account
+// number are "one of the two".
+function requiredNote(key: FieldKey, noInvoice: boolean): string | null {
+  if (key === 'vendorIban' || key === 'vendorAccountNumber') return 'IBAN or account number';
+  if (key === 'invoiceNumber' || key === 'invoiceDate') return noInvoice ? null : '';
+  if (key === 'vendorName' || key === 'amount' || key === 'currency' || key === 'description') return '';
+  return null;
+}
+
+function RequiredMark() {
+  return (
+    <span className="req" aria-hidden="true">
+      *
+    </span>
+  );
+}
 
 export interface SerializedCostCentre {
   id: string;
@@ -318,12 +336,16 @@ function ConfirmPanel({
       <p className="hint">
         {request.noInvoice
           ? 'No invoice to read — fill in every field by hand, then confirm.'
-          : "The system pre-filled these fields from the PDF text. Fix anything misread, then confirm."}
+          : "The system pre-filled these fields from the PDF text. Fix anything misread, then confirm."}{' '}
+        Fields marked <RequiredMark /> are required.
       </p>
       <form onSubmit={handleConfirm}>
         {error && <div className="error-banner">{error}</div>}
         <div className="field-row">
-          <label htmlFor="costCentre">Cost centre — its budget owner approves first</label>
+          <label htmlFor="costCentre">
+            Cost centre — its budget owner approves first
+            <RequiredMark />
+          </label>
           <select id="costCentre" value={costCentreId} onChange={(e) => setCostCentreId(e.target.value)}>
             <option value="">— select —</option>
             {costCentres.map((cc) => (
@@ -335,10 +357,13 @@ function ConfirmPanel({
         </div>
         {FIELD_META.map((f) => {
           const conf = request.extractionConfidence?.[f.key];
+          const required = requiredNote(f.key, request.noInvoice);
           return (
             <div className="field-row" key={f.key}>
               <label htmlFor={f.key}>
                 {f.label}
+                {required !== null && <RequiredMark />}
+                {required && <span className="conf conf-none">({required})</span>}
                 <span className={`conf ${confidenceClass(conf)}`}> · {confidenceLabel(conf)}</span>
               </label>
               {f.type === 'textarea' ? (
@@ -361,7 +386,10 @@ function ConfirmPanel({
         })}
         {purposeCodeOptions && (
           <div className="field-row">
-            <label htmlFor="purposeCode">Purpose-of-payment code (required for {values.currency})</label>
+            <label htmlFor="purposeCode">
+              Purpose-of-payment code (required for {values.currency})
+              <RequiredMark />
+            </label>
             <select id="purposeCode" value={purposeCode} onChange={(e) => setPurposeCode(e.target.value)}>
               <option value="">— select —</option>
               {purposeCodeOptions.map((c) => (

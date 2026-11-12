@@ -332,6 +332,7 @@ td.row-link:first-child > a { color: var(--accent); font-weight: 600; }
   letter-spacing: 0;
   margin: 6px 0;
 }
+.req { color: var(--red); margin-left: 3px; text-transform: none; }
 .conf-high { color: var(--green); }
 .conf-mid { color: var(--amber); }
 .conf-low { color: var(--red); }

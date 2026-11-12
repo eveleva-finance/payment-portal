@@ -81,6 +81,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!asNullableString(body.vendorName)) {
     return NextResponse.json({ error: 'Enter the vendor' }, { status: 400 });
   }
+  // An invoice-backed request must carry the invoice's own number and date
+  // (a no-invoice request has neither). Every request needs somewhere to
+  // pay — an IBAN or an account number — and the business need it serves.
+  if (!current.noInvoice) {
+    if (!asNullableString(body.invoiceNumber)) {
+      return NextResponse.json({ error: 'Enter the invoice number' }, { status: 400 });
+    }
+    const invoiceDate = asNullableString(body.invoiceDate);
+    if (!invoiceDate || !/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate) || Number.isNaN(new Date(invoiceDate).getTime())) {
+      return NextResponse.json({ error: 'Enter the invoice date' }, { status: 400 });
+    }
+  }
+  if (!asNullableString(body.vendorIban) && !asNullableString(body.vendorAccountNumber)) {
+    return NextResponse.json({ error: 'Enter the IBAN or the account number' }, { status: 400 });
+  }
+  if (!asNullableString(body.description)) {
+    return NextResponse.json({ error: 'Describe the business need for this payment' }, { status: 400 });
+  }
 
   // §11 item 6: a structured purpose-of-payment code is required for
   // currencies that need one (seeded: UAH, PLN — see src/lib/purposeCodes.ts).

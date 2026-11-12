@@ -150,7 +150,7 @@
 
 **Шаги:**
 1. Загрузи `invoice-3-kyivenergobud-uah.pdf` (валюта UAH).
-2. На экране подтверждения проверь: под полем "Payment purpose" появилось новое поле **"Purpose-of-payment code (required for UAH)"** с выпадающим списком.
+2. На экране подтверждения проверь: под полем "Describe Business Need" появилось новое поле **"Purpose-of-payment code (required for UAH)"** с выпадающим списком.
 3. Попробуй нажать **Confirm and send for review**, не выбрав код.
 
 **Ожидаемый результат:** ошибка `Select a valid purpose-of-payment code for UAH payments`. Выбери любой код (например `002 — Payment for services rendered`) — подтверждение должно пройти. На утверждённой заявке в итоговом Payment instruction будет видна строка "Purpose code: 002".
