@@ -859,9 +859,7 @@ function BeneficiaryBanner({
   return (
     <div className={`notice ${noticeClass}`}>
       <strong>Beneficiary:</strong> {headline}
-      {status !== 'MATCHED' && beneficiary?.verified && (
-        <p>{status === 'MISMATCH' ? 'Bank details changed since last payment.' : 'First payment to this vendor.'}</p>
-      )}
+      {status === 'MISMATCH' && beneficiary?.verified && <p>Bank details changed since last payment.</p>}
       {beneficiary?.verified && (
         <p>
           Verified by {beneficiary.verifiedBy} on {formatDateTime(beneficiary.verifiedAt)}.
