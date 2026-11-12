@@ -26,7 +26,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         Upload a PDF invoice → fields fill in automatically → review and confirm → it goes for approval.
       </p>
 
-      <section className="panel">
+      <section className="panel sticky-list">
         <div className="panel-head">
           <h2>All Requests</h2>
           <div className="actions">

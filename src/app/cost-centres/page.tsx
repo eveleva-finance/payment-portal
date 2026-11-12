@@ -29,7 +29,7 @@ export default async function CostCentresPage() {
         CFO approval instead.
       </p>
 
-      <section className="panel">
+      <section className="panel sticky-list">
         <div className="panel-head">
           <h2>All departments</h2>
           {canManage ? (

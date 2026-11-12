@@ -22,7 +22,7 @@ export default async function RoutingConfigPage() {
         decide. Only the CEO and the CFO can change them, and every change needs a reason.
       </p>
 
-      <section className="panel panel-form">
+      <section className="panel panel-form sticky-list">
         <h2>Current values</h2>
         <RoutingConfigForm config={config} canEdit={isCeoOrCfo(me)} />
       </section>
