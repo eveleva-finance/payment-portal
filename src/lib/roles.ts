@@ -20,3 +20,20 @@ export function needsSecondVerifier(amount: string | null | undefined, threshold
   const n = Number.parseFloat(amount);
   return !Number.isNaN(n) && n >= thresholdUsd;
 }
+
+// A request's bank details count as verified once its beneficiary record
+// is — and, for a new or changed vendor at or above the threshold, also
+// second-verified (the same gate the FC's Approve waits on). Used to show
+// verified payments in green on the request page and the Requests list.
+export function isBeneficiaryVerified(
+  request: {
+    beneficiaryStatus: string | null;
+    amount: string | null | undefined;
+    beneficiary: { verified: boolean; secondVerifiedBy: string | null } | null;
+  },
+  thresholdUsd: number
+): boolean {
+  if (!request.beneficiary?.verified) return false;
+  const newOrChanged = request.beneficiaryStatus === 'NEW' || request.beneficiaryStatus === 'MISMATCH';
+  return !(newOrChanged && needsSecondVerifier(request.amount, thresholdUsd) && !request.beneficiary.secondVerifiedBy);
+}

@@ -14,7 +14,7 @@ import {
   confidenceClass,
   confidenceLabel,
 } from '@/lib/labels';
-import { needsSecondVerifier } from '@/lib/roles';
+import { isBeneficiaryVerified, needsSecondVerifier } from '@/lib/roles';
 import { requiresPurposeCode, PURPOSE_CODES_BY_CURRENCY } from '@/lib/purposeCodes';
 import { findNoInvoiceReason } from '@/lib/noInvoiceReasons';
 import CurrencyInput from './CurrencyInput';
@@ -841,21 +841,41 @@ function BeneficiaryBanner({
   amount?: string | null;
   thresholdUsd: number;
 }) {
-  const noticeClass = status === 'MATCHED' ? 'notice-good' : status === 'MISMATCH' ? 'notice-bad' : 'notice-warn';
-  const secondRequired = needsSecondVerifier(amount, thresholdUsd);
+  // Green once the bank details are verified (both checks, where two are
+  // needed); until then, by what changed — red for changed details, amber
+  // for a new vendor or a pending second check.
+  const verified = isBeneficiaryVerified({ beneficiaryStatus: status, amount, beneficiary }, thresholdUsd);
+  const secondPending = !!beneficiary?.verified && !verified;
+  const noticeClass =
+    status === 'MATCHED' || verified ? 'notice-good' : status === 'MISMATCH' && !secondPending ? 'notice-bad' : 'notice-warn';
+  const headline =
+    status === 'MATCHED'
+      ? BENEFICIARY_STATUS_LABELS.MATCHED
+      : verified
+        ? 'Bank details verified'
+        : secondPending
+          ? 'Waiting for a second verification'
+          : BENEFICIARY_STATUS_LABELS[status];
   return (
     <div className={`notice ${noticeClass}`}>
-      <strong>Beneficiary:</strong> {BENEFICIARY_STATUS_LABELS[status]}
+      <strong>Beneficiary:</strong> {headline}
+      {status !== 'MATCHED' && beneficiary?.verified && (
+        <p>{status === 'MISMATCH' ? 'Bank details changed since last payment.' : 'First payment to this vendor.'}</p>
+      )}
       {beneficiary?.verified && (
         <p>
           Verified by {beneficiary.verifiedBy} on {formatDateTime(beneficiary.verifiedAt)}.
         </p>
       )}
-      {beneficiary?.verified && secondRequired && (
+      {beneficiary?.secondVerifiedBy && (
         <p>
-          {beneficiary.secondVerifiedBy
-            ? `Second-verified by ${beneficiary.secondVerifiedBy} on ${formatDateTime(beneficiary.secondVerifiedAt)}.`
-            : `This request is at or above $${thresholdUsd.toLocaleString('en-US')} — a second, independent Vendor Administrator must also verify before approval.`}
+          Second-verified by {beneficiary.secondVerifiedBy} on {formatDateTime(beneficiary.secondVerifiedAt)}.
+        </p>
+      )}
+      {secondPending && (
+        <p>
+          This request is at or above ${thresholdUsd.toLocaleString('en-US')} — a second, independent Vendor
+          Administrator must also verify before approval.
         </p>
       )}
     </div>
