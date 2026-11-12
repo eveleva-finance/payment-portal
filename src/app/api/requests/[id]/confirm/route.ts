@@ -5,7 +5,7 @@ import { prisma } from '@/lib/db';
 import { transition, appendEvent, TransitionError } from '@/lib/statemachine';
 import { matchBeneficiary } from '@/lib/beneficiary';
 import { matchMandate } from '@/lib/mandateMatch';
-import { requiresPurposeCode, isValidPurposeCode } from '@/lib/purposeCodes';
+import { validateConfirmFields } from '@/lib/confirmValidation';
 import { getConfigValue } from '@/lib/routingConfig';
 import { getCurrentUser } from '@/lib/auth';
 import { isRequesterOf, findCostCentreOwner } from '@/lib/permissions';
@@ -53,45 +53,27 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     );
   }
 
-  const amountRaw = asNullableString(body.amount);
-  if (!amountRaw || Number.isNaN(Number.parseFloat(amountRaw)) || Number.parseFloat(amountRaw) <= 0) {
-    return NextResponse.json({ error: 'Amount must be a positive number' }, { status: 400 });
-  }
+  // Every required-field problem at once, keyed by field, so the form can
+  // show each message under its own field (src/lib/confirmValidation.ts —
+  // the form runs the same checks before sending).
+  const fieldErrors = validateConfirmFields(body, current.noInvoice);
+  const amountRaw = asNullableString(body.amount) ?? '';
+  const currency = asNullableString(body.currency) ?? '';
+  const purposeCode = asNullableString(body.purposeCode);
 
   // §9a: "Above it the route is unavailable... a request whose amount is
   // raised past the cap after the reason was chosen is returned to the
   // requester." Enforced here, at confirmation, since this demo's
   // no-invoice draft opens with no amount at all to check earlier.
-  if (current.noInvoice) {
+  if (current.noInvoice && !fieldErrors.amount) {
     const noInvoiceMaxUsd = await getConfigValue<number>('no_invoice_max_usd');
     if (Number.parseFloat(amountRaw) > noInvoiceMaxUsd) {
-      return NextResponse.json(
-        {
-          error: `Amount is above the no-invoice route's cap ($${noInvoiceMaxUsd.toLocaleString('en-US')}) — this needs a supporting document instead, not the no-invoice route`,
-        },
-        { status: 400 }
-      );
+      fieldErrors.amount = `Above the no-invoice route's cap ($${noInvoiceMaxUsd.toLocaleString('en-US')}) — this needs a supporting document instead`;
     }
   }
 
-  const currency = asNullableString(body.currency);
-  if (!currency || !/^[A-Z]{3}$/.test(currency)) {
-    return NextResponse.json({ error: 'Currency must be a 3-letter ISO code, e.g. USD' }, { status: 400 });
-  }
-  if (!asNullableString(body.vendorName)) {
-    return NextResponse.json({ error: 'Enter the vendor' }, { status: 400 });
-  }
-
-  // §11 item 6: a structured purpose-of-payment code is required for
-  // currencies that need one (seeded: UAH, PLN — see src/lib/purposeCodes.ts).
-  const purposeCode = asNullableString(body.purposeCode);
-  if (requiresPurposeCode(currency)) {
-    if (!purposeCode || !isValidPurposeCode(currency, purposeCode)) {
-      return NextResponse.json(
-        { error: `Select a valid purpose-of-payment code for ${currency} payments` },
-        { status: 400 }
-      );
-    }
+  if (Object.keys(fieldErrors).length) {
+    return NextResponse.json({ error: 'Fix the highlighted fields', fieldErrors }, { status: 400 });
   }
 
   const data: Record<string, unknown> = { amount: amountRaw, currency };
@@ -128,10 +110,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   // §5: every request is coded to a cost centre — it decides who approves.
-  const nextCostCentreId = data.costCentreId as string | null;
-  if (!nextCostCentreId) {
-    return NextResponse.json({ error: 'Select the cost centre this payment is for' }, { status: 400 });
-  }
+  const nextCostCentreId = data.costCentreId as string;
   if (nextCostCentreId !== current.costCentreId) {
     const label = (cc: { name: string; ownerName: string } | null) => (cc ? `${cc.name} (${cc.ownerName})` : null);
     const [prevCostCentre, nextCostCentre] = await Promise.all([
@@ -139,7 +118,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       nextCostCentreId ? prisma.costCentre.findUnique({ where: { id: nextCostCentreId } }) : null,
     ]);
     if (!nextCostCentre || !nextCostCentre.active) {
-      return NextResponse.json({ error: 'Select a valid, active cost centre' }, { status: 400 });
+      const message = 'Select a valid, active cost centre';
+      return NextResponse.json({ error: message, fieldErrors: { costCentreId: message } }, { status: 400 });
     }
     changedFields.costCentre = { from: label(prevCostCentre), to: label(nextCostCentre) };
   }

@@ -19,6 +19,7 @@ import { requiresPurposeCode, PURPOSE_CODES_BY_CURRENCY } from '@/lib/purposeCod
 import { findNoInvoiceReason } from '@/lib/noInvoiceReasons';
 import CurrencyInput from './CurrencyInput';
 import AmountInput from './AmountInput';
+import { validateConfirmFields, type ConfirmField, type ConfirmFieldErrors } from '@/lib/confirmValidation';
 
 export interface SerializedEvent {
   id: string;
@@ -123,8 +124,42 @@ const FIELD_META: Array<{ key: FieldKey; label: string; type: 'text' | 'date' | 
   { key: 'vendorBankCode', label: 'Local bank code (ABA / MFO / sort code)', type: 'text' },
   { key: 'vendorBankName', label: 'Beneficiary bank', type: 'text' },
   { key: 'vendorBankAddress', label: 'Bank address', type: 'text', wide: true },
-  { key: 'description', label: 'Payment purpose', type: 'textarea', wide: true },
+  { key: 'description', label: 'Describe Business Need', type: 'textarea', wide: true },
 ];
+
+// Required at confirmation — mirrors the checks in confirm/route.ts.
+// Invoice number/date only when there is an invoice; IBAN and account
+// number are "one of the two".
+function requiredNote(key: FieldKey, noInvoice: boolean): string | null {
+  if (key === 'vendorIban' || key === 'vendorAccountNumber') return 'IBAN or account number';
+  if (key === 'invoiceNumber' || key === 'invoiceDate') return noInvoice ? null : '';
+  if (key === 'vendorName' || key === 'amount' || key === 'currency' || key === 'description') return '';
+  return null;
+}
+
+function fieldId(key: ConfirmField): string {
+  return key === 'costCentreId' ? 'costCentre' : key;
+}
+
+function fieldRowClass(error: string | undefined): string {
+  return error ? 'field-row has-error' : 'field-row';
+}
+
+function FieldError({ message }: { message: string | undefined }) {
+  return message ? (
+    <div className="field-error" role="alert">
+      {message}
+    </div>
+  ) : null;
+}
+
+function RequiredMark() {
+  return (
+    <span className="req" aria-hidden="true">
+      *
+    </span>
+  );
+}
 
 export interface SerializedCostCentre {
   id: string;
@@ -285,24 +320,60 @@ function ConfirmPanel({
   const [costCentreId, setCostCentreId] = useState(request.costCentreId ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<ConfirmFieldErrors>({});
+
+  // Typing in a field clears its message (and its IBAN/account partner's).
+  function clearError(key: ConfirmField) {
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      if (key === 'vendorIban' || key === 'vendorAccountNumber') {
+        delete next.vendorIban;
+        delete next.vendorAccountNumber;
+      }
+      return next;
+    });
+  }
 
   function set(key: FieldKey, value: string) {
     setValues((prev) => ({ ...prev, [key]: value }));
+    clearError(key as ConfirmField);
   }
 
   const purposeCodeOptions = PURPOSE_CODES_BY_CURRENCY[values.currency.toUpperCase()];
 
+  // Show every message under its field and bring the first one into view.
+  function showFieldErrors(errors: ConfirmFieldErrors) {
+    setFieldErrors(errors);
+    const order: ConfirmField[] = ['costCentreId', ...(FIELD_META.map((f) => f.key) as ConfirmField[]), 'purposeCode'];
+    const first = order.find((key) => errors[key]);
+    if (!first) return;
+    const el = document.getElementById(fieldId(first));
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el?.focus({ preventScroll: true });
+  }
+
   async function handleConfirm(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    const body = { ...values, purposeCode, costCentreId };
+    const errors = validateConfirmFields(body, request.noInvoice);
+    if (Object.keys(errors).length) {
+      showFieldErrors(errors);
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch(`/api/requests/${request.id}/confirm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...values, purposeCode, costCentreId }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
+      if (!res.ok && data.fieldErrors) {
+        showFieldErrors(data.fieldErrors);
+        return;
+      }
       if (!res.ok) throw new Error(data.error || 'Failed to confirm the request');
       router.refresh();
     } catch (err) {
@@ -318,13 +389,25 @@ function ConfirmPanel({
       <p className="hint">
         {request.noInvoice
           ? 'No invoice to read — fill in every field by hand, then confirm.'
-          : "The system pre-filled these fields from the PDF text. Fix anything misread, then confirm."}
+          : "The system pre-filled these fields from the PDF text. Fix anything misread, then confirm."}{' '}
+        Fields marked <RequiredMark /> are required.
       </p>
       <form onSubmit={handleConfirm}>
         {error && <div className="error-banner">{error}</div>}
-        <div className="field-row">
-          <label htmlFor="costCentre">Cost centre — its budget owner approves first</label>
-          <select id="costCentre" value={costCentreId} onChange={(e) => setCostCentreId(e.target.value)}>
+        <div className={fieldRowClass(fieldErrors.costCentreId)}>
+          <label htmlFor="costCentre">
+            Cost centre — its budget owner approves first
+            <RequiredMark />
+          </label>
+          <select
+            id="costCentre"
+            value={costCentreId}
+            aria-invalid={!!fieldErrors.costCentreId}
+            onChange={(e) => {
+              setCostCentreId(e.target.value);
+              clearError('costCentreId');
+            }}
+          >
             <option value="">— select —</option>
             {costCentres.map((cc) => (
               <option key={cc.id} value={cc.id}>
@@ -332,13 +415,18 @@ function ConfirmPanel({
               </option>
             ))}
           </select>
+          <FieldError message={fieldErrors.costCentreId} />
         </div>
         {FIELD_META.map((f) => {
           const conf = request.extractionConfidence?.[f.key];
+          const required = requiredNote(f.key, request.noInvoice);
+          const fieldError = fieldErrors[f.key as ConfirmField];
           return (
-            <div className="field-row" key={f.key}>
+            <div className={fieldRowClass(fieldError)} key={f.key}>
               <label htmlFor={f.key}>
                 {f.label}
+                {required !== null && <RequiredMark />}
+                {required && <span className="conf conf-none">({required})</span>}
                 <span className={`conf ${confidenceClass(conf)}`}> · {confidenceLabel(conf)}</span>
               </label>
               {f.type === 'textarea' ? (
@@ -356,13 +444,24 @@ function ConfirmPanel({
                   onChange={(e) => set(f.key, e.target.value)}
                 />
               )}
+              <FieldError message={fieldError} />
             </div>
           );
         })}
         {purposeCodeOptions && (
-          <div className="field-row">
-            <label htmlFor="purposeCode">Purpose-of-payment code (required for {values.currency})</label>
-            <select id="purposeCode" value={purposeCode} onChange={(e) => setPurposeCode(e.target.value)}>
+          <div className={fieldRowClass(fieldErrors.purposeCode)}>
+            <label htmlFor="purposeCode">
+              Purpose-of-payment code (required for {values.currency})
+              <RequiredMark />
+            </label>
+            <select
+              id="purposeCode"
+              value={purposeCode}
+              onChange={(e) => {
+                setPurposeCode(e.target.value);
+                clearError('purposeCode');
+              }}
+            >
               <option value="">— select —</option>
               {purposeCodeOptions.map((c) => (
                 <option key={c.code} value={c.code}>
@@ -370,6 +469,7 @@ function ConfirmPanel({
                 </option>
               ))}
             </select>
+            <FieldError message={fieldErrors.purposeCode} />
           </div>
         )}
         <div className="actions">
@@ -532,17 +632,17 @@ function ReviewPanel({
           </div>
           <div className="actions">
             <button
-              className="primary"
+              className="success"
               disabled={busy !== null || needsVerification}
               title={needsVerification ? 'Verify the beneficiary above before approving' : undefined}
               onClick={() => act('approve')}
             >
               {busy === 'approve' ? 'Approving…' : 'Approve'}
             </button>
-            <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
+            <button className="warning" disabled={busy !== null} onClick={() => act('return')}>
               {busy === 'return' ? 'Returning…' : 'Return for correction'}
             </button>
-            <button className="danger" disabled={busy !== null} onClick={() => act('reject')}>
+            <button className="danger-solid" disabled={busy !== null} onClick={() => act('reject')}>
               {busy === 'reject' ? 'Rejecting…' : 'Reject'}
             </button>
           </div>
@@ -638,13 +738,13 @@ function OwnerReviewPanel({ request, viewer }: { request: SerializedRequest; vie
         <textarea id="owner-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
       </div>
       <div className="actions">
-        <button className="primary" disabled={busy !== null} onClick={() => act('approve')}>
+        <button className="success" disabled={busy !== null} onClick={() => act('approve')}>
           {busy === 'approve' ? 'Approving…' : 'Approve'}
         </button>
-        <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
+        <button className="warning" disabled={busy !== null} onClick={() => act('return')}>
           {busy === 'return' ? 'Returning…' : 'Return for correction'}
         </button>
-        <button className="danger" disabled={busy !== null} onClick={() => act('reject')}>
+        <button className="danger-solid" disabled={busy !== null} onClick={() => act('reject')}>
           {busy === 'reject' ? 'Rejecting…' : 'Reject'}
         </button>
       </div>
@@ -709,18 +809,18 @@ function CfoDecisionPanel({ request, viewer }: { request: SerializedRequest; vie
           </div>
           <div className="actions">
             {isRelease ? (
-              <button className="primary" disabled={busy !== null} onClick={() => act('release')}>
+              <button className="success" disabled={busy !== null} onClick={() => act('release')}>
                 {busy === 'release' ? 'Releasing…' : 'Release'}
               </button>
             ) : (
-              <button className="primary" disabled={busy !== null} onClick={() => act('approve')}>
+              <button className="success" disabled={busy !== null} onClick={() => act('approve')}>
                 {busy === 'approve' ? 'Approving…' : 'Approve'}
               </button>
             )}
-            <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
+            <button className="warning" disabled={busy !== null} onClick={() => act('return')}>
               {busy === 'return' ? 'Returning…' : 'Return for correction'}
             </button>
-            <button className="danger" disabled={busy !== null} onClick={() => act('reject')}>
+            <button className="danger-solid" disabled={busy !== null} onClick={() => act('reject')}>
               {busy === 'reject' ? 'Rejecting…' : 'Reject'}
             </button>
           </div>
@@ -814,7 +914,7 @@ function VerificationStep({
     <div className="field-row">
       {error && <div className="error-banner">{error}</div>}
       <div className="actions" style={{ marginTop: 0 }}>
-        <button type="button" className="primary" disabled={busy} onClick={verify}>
+        <button type="button" className="success" disabled={busy} onClick={verify}>
           {busy ? 'Verifying…' : step === 'first' ? 'Verify beneficiary' : 'Confirm second verification'}
         </button>
       </div>

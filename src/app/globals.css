@@ -332,6 +332,9 @@ td.row-link:first-child > a { color: var(--accent); font-weight: 600; }
   letter-spacing: 0;
   margin: 6px 0;
 }
+.req { color: var(--red); margin-left: 3px; text-transform: none; }
+.field-row.has-error input, .field-row.has-error textarea, .field-row.has-error select { border-color: var(--red); background: var(--red-bg); }
+.field-error { color: var(--red); font-size: 12.5px; margin-top: 5px; }
 .conf-high { color: var(--green); }
 .conf-mid { color: var(--amber); }
 .conf-low { color: var(--red); }
@@ -372,6 +375,15 @@ button.outline { background: #fff; border-color: var(--accent); color: var(--acc
 button.outline:hover { background: var(--accent-bg); }
 button.danger { background: #fff; border-color: #f0b9b9; color: var(--red); }
 button.danger:hover { background: var(--red-bg); }
+/* Decision buttons, coloured by meaning: approve/release/verify/sign off
+   (green), return for correction (orange outline), reject (solid red).
+   .danger (red outline) is for deactivate/revoke/cancel/suspend. */
+button.success { background: #15803d; color: #fff; }
+button.success:hover { background: #166534; }
+button.warning { background: #fff; border-color: #f5b98a; color: #c2410c; }
+button.warning:hover { background: #fff4ed; }
+button.danger-solid { background: var(--red); color: #fff; }
+button.danger-solid:hover { background: #912018; }
 button:disabled { opacity: .55; cursor: not-allowed; }
 
 .actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
