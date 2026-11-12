@@ -632,17 +632,17 @@ function ReviewPanel({
           </div>
           <div className="actions">
             <button
-              className="primary"
+              className="success"
               disabled={busy !== null || needsVerification}
               title={needsVerification ? 'Verify the beneficiary above before approving' : undefined}
               onClick={() => act('approve')}
             >
               {busy === 'approve' ? 'Approving…' : 'Approve'}
             </button>
-            <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
+            <button className="warning" disabled={busy !== null} onClick={() => act('return')}>
               {busy === 'return' ? 'Returning…' : 'Return for correction'}
             </button>
-            <button className="danger" disabled={busy !== null} onClick={() => act('reject')}>
+            <button className="danger-solid" disabled={busy !== null} onClick={() => act('reject')}>
               {busy === 'reject' ? 'Rejecting…' : 'Reject'}
             </button>
           </div>
@@ -738,13 +738,13 @@ function OwnerReviewPanel({ request, viewer }: { request: SerializedRequest; vie
         <textarea id="owner-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
       </div>
       <div className="actions">
-        <button className="primary" disabled={busy !== null} onClick={() => act('approve')}>
+        <button className="success" disabled={busy !== null} onClick={() => act('approve')}>
           {busy === 'approve' ? 'Approving…' : 'Approve'}
         </button>
-        <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
+        <button className="warning" disabled={busy !== null} onClick={() => act('return')}>
           {busy === 'return' ? 'Returning…' : 'Return for correction'}
         </button>
-        <button className="danger" disabled={busy !== null} onClick={() => act('reject')}>
+        <button className="danger-solid" disabled={busy !== null} onClick={() => act('reject')}>
           {busy === 'reject' ? 'Rejecting…' : 'Reject'}
         </button>
       </div>
@@ -809,18 +809,18 @@ function CfoDecisionPanel({ request, viewer }: { request: SerializedRequest; vie
           </div>
           <div className="actions">
             {isRelease ? (
-              <button className="primary" disabled={busy !== null} onClick={() => act('release')}>
+              <button className="success" disabled={busy !== null} onClick={() => act('release')}>
                 {busy === 'release' ? 'Releasing…' : 'Release'}
               </button>
             ) : (
-              <button className="primary" disabled={busy !== null} onClick={() => act('approve')}>
+              <button className="success" disabled={busy !== null} onClick={() => act('approve')}>
                 {busy === 'approve' ? 'Approving…' : 'Approve'}
               </button>
             )}
-            <button className="secondary" disabled={busy !== null} onClick={() => act('return')}>
+            <button className="warning" disabled={busy !== null} onClick={() => act('return')}>
               {busy === 'return' ? 'Returning…' : 'Return for correction'}
             </button>
-            <button className="danger" disabled={busy !== null} onClick={() => act('reject')}>
+            <button className="danger-solid" disabled={busy !== null} onClick={() => act('reject')}>
               {busy === 'reject' ? 'Rejecting…' : 'Reject'}
             </button>
           </div>
@@ -914,7 +914,7 @@ function VerificationStep({
     <div className="field-row">
       {error && <div className="error-banner">{error}</div>}
       <div className="actions" style={{ marginTop: 0 }}>
-        <button type="button" className="primary" disabled={busy} onClick={verify}>
+        <button type="button" className="success" disabled={busy} onClick={verify}>
           {busy ? 'Verifying…' : step === 'first' ? 'Verify beneficiary' : 'Confirm second verification'}
         </button>
       </div>

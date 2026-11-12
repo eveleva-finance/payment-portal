@@ -36,7 +36,7 @@ export default function MandateStatusAction({ mandateId, status }: { mandateId: 
 
   return (
     <div>
-      <button className={status === 'ACTIVE' ? 'danger' : status === 'PENDING_CFO' ? 'primary' : 'secondary'} disabled={busy} onClick={act}>
+      <button className={status === 'ACTIVE' ? 'danger' : status === 'PENDING_CFO' ? 'success' : 'secondary'} disabled={busy} onClick={act}>
         {busy ? '…' : label}
       </button>
       {error && <div className="hint" style={{ color: 'var(--red)' }}>{error}</div>}
