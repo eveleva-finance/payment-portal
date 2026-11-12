@@ -841,44 +841,49 @@ function BeneficiaryBanner({
   amount?: string | null;
   thresholdUsd: number;
 }) {
-  // Green once the bank details are verified (both checks, where two are
-  // needed); until then, by what changed — red for changed details, amber
-  // for a new vendor or a pending second check.
+  // Each verification step in its own colour: a done check is green; red
+  // for changed details nobody has checked yet, amber for a new vendor not
+  // yet checked and for a second check still owed (a separate box), so the
+  // first check reads green as soon as it's done.
   const verified = isBeneficiaryVerified({ beneficiaryStatus: status, amount, beneficiary }, thresholdUsd);
-  const secondPending = !!beneficiary?.verified && !verified;
+  const firstDone = !!beneficiary?.verified;
+  const secondPending = firstDone && !verified;
   const noticeClass =
-    status === 'MATCHED' || verified ? 'notice-good' : status === 'MISMATCH' && !secondPending ? 'notice-bad' : 'notice-warn';
+    status === 'MATCHED' || firstDone ? 'notice-good' : status === 'MISMATCH' ? 'notice-bad' : 'notice-warn';
   const headline =
     status === 'MATCHED'
       ? BENEFICIARY_STATUS_LABELS.MATCHED
       : verified
         ? 'Bank details verified'
         : secondPending
-          ? 'Waiting for a second verification'
+          ? 'First verification done'
           : BENEFICIARY_STATUS_LABELS[status];
   return (
-    <div className={`notice ${noticeClass}`}>
-      <strong>Beneficiary:</strong> {headline}
-      {status !== 'MATCHED' && beneficiary?.verified && (
-        <p>{status === 'MISMATCH' ? 'Bank details changed since last payment.' : 'First payment to this vendor.'}</p>
-      )}
-      {beneficiary?.verified && (
-        <p>
-          Verified by {beneficiary.verifiedBy} on {formatDateTime(beneficiary.verifiedAt)}.
-        </p>
-      )}
-      {beneficiary?.secondVerifiedBy && (
-        <p>
-          Second-verified by {beneficiary.secondVerifiedBy} on {formatDateTime(beneficiary.secondVerifiedAt)}.
-        </p>
-      )}
+    <>
+      <div className={`notice ${noticeClass}`}>
+        <strong>Beneficiary:</strong> {headline}
+        {status === 'MISMATCH' && firstDone && <p>Bank details changed since last payment.</p>}
+        {firstDone && (
+          <p>
+            Verified by {beneficiary.verifiedBy} on {formatDateTime(beneficiary.verifiedAt)}.
+          </p>
+        )}
+        {beneficiary?.secondVerifiedBy && (
+          <p>
+            Second-verified by {beneficiary.secondVerifiedBy} on {formatDateTime(beneficiary.secondVerifiedAt)}.
+          </p>
+        )}
+      </div>
       {secondPending && (
-        <p>
-          This request is at or above ${thresholdUsd.toLocaleString('en-US')} — a second, independent Vendor
-          Administrator must also verify before approval.
-        </p>
+        <div className="notice notice-warn">
+          <strong>Second verification:</strong> waiting for another Vendor Administrator
+          <p>
+            This request is at or above ${thresholdUsd.toLocaleString('en-US')} — a second, independent Vendor
+            Administrator must also verify before approval.
+          </p>
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
