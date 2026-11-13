@@ -42,7 +42,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </Link>
               <SidebarNav
                 showUsersLink={user.role === 'SUPER_ADMIN'}
-                requestsWaiting={tasks?.requestCount ?? 0}
+                requestsWaiting={tasks?.requestIds.length ?? 0}
                 mandatesWaiting={tasks?.mandatesToSignOff ?? 0}
               />
               <SignedInAs name={user.name} role={user.role} />
