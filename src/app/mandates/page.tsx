@@ -16,11 +16,22 @@ const STATUS_PILL = {
 
 export default async function MandatesPage() {
   const me = await requireUser();
-  const [mandates, activeCostCentres, isCfo] = await Promise.all([
+  const [mandates, activeCostCentres, isCfo, beneficiaries] = await Promise.all([
     listMandates(),
     prisma.costCentre.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
     canActAsCfo(me),
+    // The vendors a mandate can be created for — current bank details only.
+    prisma.beneficiary.findMany({
+      where: { active: true },
+      orderBy: { vendorName: 'asc' },
+      select: { vendorName: true, verified: true, iban: true, accountNumber: true },
+    }),
   ]);
+  const vendors = beneficiaries.map((b) => ({
+    name: b.vendorName,
+    verified: b.verified,
+    bankTail: b.iban ? `IBAN …${b.iban.slice(-4)}` : b.accountNumber ? `Acct …${b.accountNumber.slice(-4)}` : null,
+  }));
   // A mandate is created by the budget owner of its cost centre (or their
   // delegate) — offer only the cost centres this user may sign for.
   const ownCostCentres = [];
@@ -43,6 +54,7 @@ export default async function MandatesPage() {
           {ownCostCentres.length ? (
             <MandateCreateModal
               costCentres={ownCostCentres.map((cc) => ({ id: cc.id, name: cc.name, ownerName: cc.ownerName }))}
+              vendors={vendors}
             />
           ) : (
             <span className="hint">Only a cost centre&apos;s budget owner (or their delegate) can create one.</span>
