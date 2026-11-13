@@ -323,41 +323,66 @@ function RequestRow({ request, verified }: { request: RequestRowData; verified: 
 
 const SHOWN_PER_GROUP = 5;
 
-// What's waiting on the signed-in user (src/lib/myTasks.ts) — one line per
-// kind of task, each request a link. Hidden when there's nothing to do.
+// What's waiting on the signed-in user (src/lib/myTasks.ts). Every line is
+// one big link — to the request itself when it's a single one, otherwise to
+// the Requests list showing them — and with a single line the whole block
+// is that link. Hidden when there's nothing to do.
 function NeedsYourAction({ tasks }: { tasks: MyTasks }) {
-  if (!tasks.groups.length && !tasks.mandatesToSignOff) return null;
+  const lines = tasks.groups.map((g) => ({
+    key: g.key,
+    href: g.requests.length === 1 ? `/requests/${g.requests[0].id}` : g.listHref,
+    content: (
+      <>
+        <strong>
+          {g.requests.length} {g.requests.length === 1 ? 'request' : 'requests'}
+        </strong>{' '}
+        {g.label}:{' '}
+        <span className="action-target">
+          {g.requests
+            .slice(0, SHOWN_PER_GROUP)
+            .map((r) => `#${r.number}${r.vendorName ? ` ${r.vendorName}` : ''}`)
+            .join(', ')}
+          {g.requests.length > SHOWN_PER_GROUP && ` and ${g.requests.length - SHOWN_PER_GROUP} more`}
+        </span>
+      </>
+    ),
+  }));
+  if (tasks.mandatesToSignOff > 0) {
+    lines.push({
+      key: 'mandates',
+      href: '/mandates',
+      content: (
+        <>
+          <strong>
+            {tasks.mandatesToSignOff} {tasks.mandatesToSignOff === 1 ? 'mandate' : 'mandates'}
+          </strong>{' '}
+          waiting for your sign-off: <span className="action-target">Review mandates</span>
+        </>
+      ),
+    });
+  }
+  if (!lines.length) return null;
+
+  if (lines.length === 1) {
+    return (
+      <Link href={lines[0].href} className="action-panel action-panel-link">
+        <h2>Needs your action</h2>
+        <div className="action-line">
+          {lines[0].content}
+          <span className="action-arrow">→</span>
+        </div>
+      </Link>
+    );
+  }
   return (
     <section className="action-panel">
       <h2>Needs your action</h2>
-      <ul>
-        {tasks.groups.map((g) => (
-          <li key={g.key}>
-            <strong>
-              {g.requests.length} {g.requests.length === 1 ? 'request' : 'requests'}
-            </strong>{' '}
-            {g.label}:{' '}
-            {g.requests.slice(0, SHOWN_PER_GROUP).map((r, i) => (
-              <span key={r.id}>
-                {i > 0 && ', '}
-                <Link href={`/requests/${r.id}`}>
-                  #{r.number}
-                  {r.vendorName ? ` ${r.vendorName}` : ''}
-                </Link>
-              </span>
-            ))}
-            {g.requests.length > SHOWN_PER_GROUP && ` and ${g.requests.length - SHOWN_PER_GROUP} more`}
-          </li>
-        ))}
-        {tasks.mandatesToSignOff > 0 && (
-          <li>
-            <strong>
-              {tasks.mandatesToSignOff} {tasks.mandatesToSignOff === 1 ? 'mandate' : 'mandates'}
-            </strong>{' '}
-            waiting for your sign-off: <Link href="/mandates">Review mandates</Link>
-          </li>
-        )}
-      </ul>
+      {lines.map((l) => (
+        <Link key={l.key} href={l.href} className="action-line action-row">
+          {l.content}
+          <span className="action-arrow">→</span>
+        </Link>
+      ))}
     </section>
   );
 }
