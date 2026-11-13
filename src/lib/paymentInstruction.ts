@@ -106,6 +106,7 @@ export async function finalizeApprovedPayment(
     mandateId: string | null;
     mandateState: MandateState | null;
     mandateVariancePct: number | null;
+    invoiceDate: Date | null;
   },
   paymentMeans: { rail: string | null; label: string | null }
 ) {
@@ -119,7 +120,10 @@ export async function finalizeApprovedPayment(
       amount: request.amount,
       mandateState: request.mandateState,
       variancePct: request.mandateVariancePct,
-      refDate: new Date(),
+      // The same date the match was made on (confirm/route.ts), so the
+      // draw counts against the period the invoice belongs to — not the
+      // month it happened to be approved in.
+      refDate: request.invoiceDate ?? new Date(),
     });
   }
 
