@@ -14,6 +14,13 @@ const STATUS_PILL = {
   SUSPENDED: { label: 'Suspended', className: 'status-REJECTED' },
 } as const;
 
+const PERIODICITY = {
+  MONTHLY: 'Monthly',
+  QUARTERLY: 'Quarterly',
+  SEMIANNUAL: 'Semiannual',
+  ANNUAL: 'Annual',
+} as const;
+
 export default async function MandatesPage() {
   const me = await requireUser();
   const [mandates, activeCostCentres, isCfo, beneficiaries] = await Promise.all([
@@ -74,14 +81,11 @@ export default async function MandatesPage() {
                 <th>Name</th>
                 <th>Vendor</th>
                 <th>Amount</th>
-                <th>Tolerance</th>
-                <th>Periodicity</th>
-                <th>Max/period</th>
+                <th>Rules</th>
                 <th>Cost centre</th>
                 <th>Valid</th>
                 <th>Signed off</th>
                 <th>Status</th>
-                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -90,22 +94,31 @@ export default async function MandatesPage() {
                   <td>{m.name}</td>
                   <td>{m.beneficiary.vendorName}</td>
                   <td className="mono">{formatMoney(m.amount.toString(), m.currency)}</td>
-                  <td>±{m.tolerancePct.toString()}%</td>
-                  <td>{m.periodicity}</td>
-                  <td>{m.maxDrawsPerPeriod}</td>
+                  <td>
+                    {PERIODICITY[m.periodicity]}, max {m.maxDrawsPerPeriod}
+                    <div className="hint">±{m.tolerancePct.toString()}% tolerance</div>
+                  </td>
                   <td>{m.costCentre.name}</td>
-                  <td className="muted">
-                    {formatDate(m.validFrom)} – {formatDate(m.validTo)}
+                  <td className="muted nowrap">
+                    {formatDate(m.validFrom)} –
+                    <br />
+                    {formatDate(m.validTo)}
                   </td>
                   <td className="muted">
-                    {m.ownerApprovedBy} / {m.cfoApprovedBy ?? '—'}
+                    <span title={formatDateTime(m.ownerApprovedAt)}>Owner: {m.ownerApprovedBy}</span>
                     <br />
-                    {formatDateTime(m.ownerApprovedAt)}
+                    <span title={m.cfoApprovedAt ? formatDateTime(m.cfoApprovedAt) : undefined}>
+                      CFO: {m.cfoApprovedBy ?? '—'}
+                    </span>
                   </td>
                   <td>
                     <span className={`status-pill ${STATUS_PILL[m.status].className}`}>{STATUS_PILL[m.status].label}</span>
+                    {isCfo && (
+                      <div className="mt-sm">
+                        <MandateStatusAction mandateId={m.id} status={m.status} />
+                      </div>
+                    )}
                   </td>
-                  <td>{isCfo && <MandateStatusAction mandateId={m.id} status={m.status} />}</td>
                 </tr>
               ))}
             </tbody>
