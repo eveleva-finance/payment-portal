@@ -41,8 +41,8 @@ export default async function BeneficiariesPage({ searchParams }: { searchParams
       <h1>Beneficiaries</h1>
       <p className="lead">
         Every vendor a request has been confirmed for, with the bank details on file. A vendor appears here when the
-        first request for it is confirmed. Changed bank details are never edited in place — they replace the record
-        with a new one that has to be verified again.
+        first request for it is confirmed. Changed bank details are never edited in place — they replace the record with
+        a new one that has to be verified again.
       </p>
 
       <section className="panel sticky-list">
@@ -112,7 +112,9 @@ export default async function BeneficiariesPage({ searchParams }: { searchParams
                     )}
                   </td>
                   <td>
-                    <Link href={`/?q=${encodeURIComponent(b.vendorName)}`}>{requestsByVendor.get(b.vendorKey) ?? 0}</Link>
+                    <Link href={`/?q=${encodeURIComponent(b.vendorName)}`}>
+                      {requestsByVendor.get(b.vendorKey) ?? 0}
+                    </Link>
                   </td>
                   <td className="muted">{formatDate(b.createdAt)}</td>
                 </tr>
