@@ -39,6 +39,11 @@ export default async function MandatesPage() {
     if ((await ownerApprovalRight(me, cc)).allowed) ownCostCentres.push(cc);
   }
 
+  // For the CFO, the mandates waiting for their sign-off come first.
+  const rows = isCfo
+    ? [...mandates].sort((a, b) => Number(b.status === 'PENDING_CFO') - Number(a.status === 'PENDING_CFO'))
+    : mandates;
+
   return (
     <>
       <h1>Mandates</h1>
@@ -80,8 +85,8 @@ export default async function MandatesPage() {
               </tr>
             </thead>
             <tbody>
-              {mandates.map((m) => (
-                <tr key={m.id}>
+              {rows.map((m) => (
+                <tr key={m.id} className={isCfo && m.status === 'PENDING_CFO' ? 'needs-action' : undefined}>
                   <td>{m.name}</td>
                   <td>{m.beneficiary.vendorName}</td>
                   <td className="mono">{formatMoney(m.amount.toString(), m.currency)}</td>
