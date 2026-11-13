@@ -94,6 +94,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           mandateId: updated.mandateId,
           mandateState: updated.mandateState,
           mandateVariancePct: updated.mandateVariancePct ? Number(updated.mandateVariancePct) : null,
+          invoiceDate: updated.invoiceDate,
         },
         { rail: paymentMeans.rail, label: paymentMeans.label }
       );
