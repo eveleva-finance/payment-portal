@@ -7,6 +7,8 @@ import NoInvoiceModal from '@/components/NoInvoiceModal';
 import RequestFilters, { type RequestFilterValues } from '@/components/RequestFilters';
 import { getConfigValue } from '@/lib/routingConfig';
 import { isBeneficiaryVerified } from '@/lib/roles';
+import { requireUser } from '@/lib/auth';
+import { getMyTasks, type MyTasks } from '@/lib/myTasks';
 
 export const dynamic = 'force-dynamic';
 
@@ -109,6 +111,7 @@ function filterWhere(f: RequestFilterValues): Prisma.PaymentRequestWhereInput {
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
+  const tasks = await getMyTasks(await requireUser());
   const filters: RequestFilterValues = {
     q: params.q ?? '',
     requester: params.requester ?? '',
@@ -184,6 +187,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <p className="lead">
         Upload a PDF invoice → fields fill in automatically → review and confirm → it goes for approval.
       </p>
+
+      <NeedsYourAction tasks={tasks} />
 
       <section className="panel sticky-list">
         <div className="panel-head">
@@ -313,5 +318,46 @@ function RequestRow({ request, verified }: { request: RequestRowData; verified: 
       {cell(formatDate(request.createdAt), 'muted')}
       {cell(formatDateTime(request.updatedAt), 'muted')}
     </tr>
+  );
+}
+
+const SHOWN_PER_GROUP = 5;
+
+// What's waiting on the signed-in user (src/lib/myTasks.ts) — one line per
+// kind of task, each request a link. Hidden when there's nothing to do.
+function NeedsYourAction({ tasks }: { tasks: MyTasks }) {
+  if (!tasks.groups.length && !tasks.mandatesToSignOff) return null;
+  return (
+    <section className="action-panel">
+      <h2>Needs your action</h2>
+      <ul>
+        {tasks.groups.map((g) => (
+          <li key={g.key}>
+            <strong>
+              {g.requests.length} {g.requests.length === 1 ? 'request' : 'requests'}
+            </strong>{' '}
+            {g.label}:{' '}
+            {g.requests.slice(0, SHOWN_PER_GROUP).map((r, i) => (
+              <span key={r.id}>
+                {i > 0 && ', '}
+                <Link href={`/requests/${r.id}`}>
+                  #{r.number}
+                  {r.vendorName ? ` ${r.vendorName}` : ''}
+                </Link>
+              </span>
+            ))}
+            {g.requests.length > SHOWN_PER_GROUP && ` and ${g.requests.length - SHOWN_PER_GROUP} more`}
+          </li>
+        ))}
+        {tasks.mandatesToSignOff > 0 && (
+          <li>
+            <strong>
+              {tasks.mandatesToSignOff} {tasks.mandatesToSignOff === 1 ? 'mandate' : 'mandates'}
+            </strong>{' '}
+            waiting for your sign-off: <Link href="/mandates">Review mandates</Link>
+          </li>
+        )}
+      </ul>
+    </section>
   );
 }

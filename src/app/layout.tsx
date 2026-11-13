@@ -4,6 +4,7 @@ import { Public_Sans, JetBrains_Mono } from 'next/font/google';
 import ProvectusLogo from '@/components/ProvectusLogo';
 import SidebarNav from '@/components/SidebarNav';
 import SignedInAs from '@/components/SignedInAs';
+import { getMyTasks } from '@/lib/myTasks';
 import { getCurrentUser } from '@/lib/auth';
 import './globals.css';
 
@@ -28,6 +29,7 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
+  const tasks = user ? await getMyTasks(user) : null;
 
   return (
     <html lang="en" className={`${publicSans.variable} ${jetbrainsMono.variable}`}>
@@ -38,7 +40,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <Link href="/" className="sidebar-logo" aria-label="Payment Requests — home">
                 <ProvectusLogo className="sidebar-logo-mark" />
               </Link>
-              <SidebarNav showUsersLink={user.role === 'SUPER_ADMIN'} />
+              <SidebarNav
+                showUsersLink={user.role === 'SUPER_ADMIN'}
+                requestsWaiting={tasks?.requestCount ?? 0}
+                mandatesWaiting={tasks?.mandatesToSignOff ?? 0}
+              />
               <SignedInAs name={user.name} role={user.role} />
             </aside>
             <div className="shell-main">

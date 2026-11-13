@@ -11,7 +11,25 @@ function navClass(pathname: string, href: string): string {
   return active ? 'nav-item active' : 'nav-item';
 }
 
-export default function SidebarNav({ showUsersLink }: { showUsersLink: boolean }) {
+// How many items wait on the signed-in user (src/lib/myTasks.ts).
+function Waiting({ count, what }: { count: number; what: string }) {
+  if (!count) return null;
+  return (
+    <span className="nav-badge" title={`${count} ${what} waiting for you`}>
+      {count}
+    </span>
+  );
+}
+
+export default function SidebarNav({
+  showUsersLink,
+  requestsWaiting,
+  mandatesWaiting,
+}: {
+  showUsersLink: boolean;
+  requestsWaiting: number;
+  mandatesWaiting: number;
+}) {
   const pathname = usePathname();
   return (
     <nav className="sidebar-nav">
@@ -20,6 +38,7 @@ export default function SidebarNav({ showUsersLink }: { showUsersLink: boolean }
           <path d="M4 12h16M4 6h10M4 18h10" stroke="currentColor" strokeWidth="2" />
         </svg>
         Requests
+        <Waiting count={requestsWaiting} what={requestsWaiting === 1 ? 'request' : 'requests'} />
       </Link>
       <Link href="/bank-export-templates" className={navClass(pathname, '/bank-export-templates')}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
@@ -49,6 +68,7 @@ export default function SidebarNav({ showUsersLink }: { showUsersLink: boolean }
           <path d="M8 6l-4 6 4 6M16 6l4 6-4 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         Mandates
+        <Waiting count={mandatesWaiting} what={mandatesWaiting === 1 ? 'mandate' : 'mandates'} />
       </Link>
       <Link href="/delegations" className={navClass(pathname, '/delegations')}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
