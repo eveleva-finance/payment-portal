@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { Prisma, RequestStatus } from '@prisma/client';
 import { prisma } from '@/lib/db';
-import { STATUS_LABELS, formatMoney, formatDate, formatDateTime } from '@/lib/labels';
+import { STATUS_LABELS, formatMoney, formatDate, formatDateTime, formatWaiting, isLongWait } from '@/lib/labels';
 import NewRequestModal from '@/components/NewRequestModal';
 import NoInvoiceModal from '@/components/NoInvoiceModal';
 import RequestFilters, { type RequestFilterValues } from '@/components/RequestFilters';
@@ -48,7 +48,12 @@ const TABS: { key: string; label: string; statuses: RequestStatus[] | null }[] =
   { key: 'rejected', label: STATUS_LABELS.REJECTED, statuses: ['REJECTED'] },
 ];
 
-type SearchParams = Partial<Record<keyof RequestFilterValues | 'status' | 'page', string>>;
+// "My queue": only what waits for the signed-in user (src/lib/myTasks.ts),
+// longest-waiting first. Shown first — and opened by default — whenever
+// there's anything in it.
+const MY_QUEUE: (typeof TABS)[number] = { key: 'my-queue', label: 'My queue', statuses: null };
+
+type SearchParams = Partial<Record<keyof RequestFilterValues | 'status' | 'page' | 'task', string>>;
 
 function amountParam(value: string | undefined): number | null {
   if (!value?.trim()) return null;
@@ -124,14 +129,23 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     to: params.to ?? '',
     noInvoice: params.noInvoice === '1' ? '1' : '',
   };
-  const tab = TABS.find((t) => t.key === params.status) ?? TABS[0];
+  const hasQueue = tasks.requestIds.length > 0;
+  const defaultTab = hasQueue ? MY_QUEUE.key : 'all';
+  const tabKey = params.status ?? defaultTab;
+  const tab = hasQueue && tabKey === MY_QUEUE.key ? MY_QUEUE : (TABS.find((t) => t.key === tabKey) ?? TABS[0]);
+  const inQueue = tab === MY_QUEUE;
+  // A task card narrows the queue to one kind of task.
+  const taskGroup = inQueue ? tasks.groups.find((g) => g.key === params.task) : undefined;
   const filtered = filterWhere(filters);
-  const where: Prisma.PaymentRequestWhereInput = tab.statuses
-    ? { AND: [filtered, { status: { in: tab.statuses } }] }
-    : filtered;
+  const where: Prisma.PaymentRequestWhereInput = inQueue
+    ? { AND: [filtered, { id: { in: taskGroup ? taskGroup.requestIds : tasks.requestIds } }] }
+    : tab.statuses
+      ? { AND: [filtered, { status: { in: tab.statuses } }] }
+      : filtered;
 
-  const [total, byStatus, requesterRows, currencyRows, costCentres] = await Promise.all([
+  const [total, queueCount, byStatus, requesterRows, currencyRows, costCentres] = await Promise.all([
     prisma.paymentRequest.count({ where }),
+    hasQueue ? prisma.paymentRequest.count({ where: { AND: [filtered, { id: { in: tasks.requestIds } }] } }) : 0,
     prisma.paymentRequest.groupBy({
       by: ['status'],
       where: filtered,
@@ -164,7 +178,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const requests = await prisma.paymentRequest.findMany({
     where,
     include: ROW_INCLUDE,
-    orderBy: { number: 'desc' },
+    orderBy: inQueue ? { updatedAt: 'asc' } : { number: 'desc' },
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
   });
@@ -174,12 +188,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) if (value) query.set(key, value);
     const status = overrides.status ?? tab.key;
-    if (status !== 'all') query.set('status', status);
+    if (status !== defaultTab) query.set('status', status);
+    if (!overrides.status && taskGroup) query.set('task', taskGroup.key);
     if (overrides.page && overrides.page > 1) query.set('page', String(overrides.page));
     const qs = query.toString();
     return qs ? `/?${qs}` : '/';
   };
   const anyFilter = Object.values(filters).some(Boolean);
+  const now = new Date();
 
   return (
     <>
@@ -188,7 +204,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         Upload a PDF invoice → fields fill in automatically → review and confirm → it goes for approval.
       </p>
 
-      <NeedsYourAction tasks={tasks} />
+      <TaskCards tasks={tasks} selected={taskGroup?.key} now={now} />
 
       <section className="panel sticky-list">
         <div className="panel-head">
@@ -200,6 +216,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
 
         <nav className="status-tabs" aria-label="Filter by status">
+          {hasQueue && (
+            <Link
+              href={hrefFor({ status: MY_QUEUE.key })}
+              className={inQueue ? 'my-queue active' : 'my-queue'}
+              aria-current={inQueue ? 'page' : undefined}
+            >
+              {MY_QUEUE.label} <span className="count">{queueCount}</span>
+            </Link>
+          )}
           {TABS.map((t) => (
             <Link
               key={t.key}
@@ -212,10 +237,22 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           ))}
         </nav>
 
+        {inQueue && (
+          <p className="queue-note">
+            {taskGroup ? `Showing your ${taskGroup.label[1].toLowerCase()} only` : 'Showing only what waits for you'} —
+            longest waiting first.{' '}
+            {taskGroup ? (
+              <Link href={hrefFor({ status: MY_QUEUE.key })}>Show all my tasks</Link>
+            ) : (
+              <>Use “All” for every request.</>
+            )}
+          </p>
+        )}
+
         <RequestFilters
           key={JSON.stringify(filters)}
           initial={filters}
-          status={tab.key === 'all' ? '' : tab.key}
+          status={tab.key === defaultTab ? '' : tab.key}
           requesters={requesterRows.map((r) => r.requesterName)}
           currencies={currencyRows.map((r) => r.currency).filter((c): c is string => !!c)}
           costCentres={costCentres}
@@ -238,7 +275,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 <th>Requester</th>
                 <th>Cost centre</th>
                 <th>Submitted</th>
-                <th>Updated</th>
+                <th>{inQueue ? 'Waiting' : 'Updated'}</th>
               </tr>
             </thead>
             <tbody>
@@ -246,6 +283,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 <RequestRow
                   key={r.id}
                   request={r}
+                  waitingAsOf={inQueue ? now : null}
                   verified={isBeneficiaryVerified(
                     {
                       beneficiaryStatus: r.beneficiaryStatus,
@@ -288,7 +326,15 @@ type RequestRowData = Prisma.PaymentRequestGetPayload<{ include: typeof ROW_INCL
 
 // The whole row opens the request: every cell is the same link (only the
 // first one is a tab stop, so keyboard users don't tab through every cell).
-function RequestRow({ request, verified }: { request: RequestRowData; verified: boolean }) {
+function RequestRow({
+  request,
+  verified,
+  waitingAsOf,
+}: {
+  request: RequestRowData;
+  verified: boolean;
+  waitingAsOf: Date | null; // set in "My queue": show how long it has waited instead of when it changed
+}) {
   const href = `/requests/${request.id}`;
   const cell = (content: React.ReactNode, className?: string, first = false) => (
     <td className={`row-link ${className ?? ''}`}>
@@ -316,73 +362,52 @@ function RequestRow({ request, verified }: { request: RequestRowData; verified: 
       {cell(request.requesterName)}
       {cell(request.costCentre?.name ?? <span className="muted">—</span>)}
       {cell(formatDate(request.createdAt), 'muted')}
-      {cell(formatDateTime(request.updatedAt), 'muted')}
+      {waitingAsOf
+        ? cell(
+            formatWaiting(request.updatedAt, waitingAsOf),
+            isLongWait(request.updatedAt, waitingAsOf) ? 'waiting-long' : undefined
+          )
+        : cell(formatDateTime(request.updatedAt), 'muted')}
     </tr>
   );
 }
 
-const SHOWN_PER_GROUP = 5;
-
-// What's waiting on the signed-in user (src/lib/myTasks.ts). Every line is
-// one big link — to the request itself when it's a single one, otherwise to
-// the Requests list showing them — and with a single line the whole block
-// is that link. Hidden when there's nothing to do.
-function NeedsYourAction({ tasks }: { tasks: MyTasks }) {
-  const lines = tasks.groups.map((g) => ({
+// One card per kind of task waiting on the signed-in user (src/lib/myTasks.ts):
+// how many, and how long the oldest has waited. A card opens "My queue"
+// narrowed to that task (mandates: the Mandates page). Hidden when there's
+// nothing to do.
+function TaskCards({ tasks, selected, now }: { tasks: MyTasks; selected?: string; now: Date }) {
+  const cards = tasks.groups.map((g) => ({
     key: g.key,
-    href: g.requests.length === 1 ? `/requests/${g.requests[0].id}` : g.listHref,
-    content: (
-      <>
-        <strong>
-          {g.requests.length} {g.requests.length === 1 ? 'request' : 'requests'}
-        </strong>{' '}
-        {g.label}:{' '}
-        <span className="action-target">
-          {g.requests
-            .slice(0, SHOWN_PER_GROUP)
-            .map((r) => `#${r.number}${r.vendorName ? ` ${r.vendorName}` : ''}`)
-            .join(', ')}
-          {g.requests.length > SHOWN_PER_GROUP && ` and ${g.requests.length - SHOWN_PER_GROUP} more`}
-        </span>
-      </>
-    ),
+    href: `/?status=my-queue&task=${g.key}`,
+    count: g.requestIds.length,
+    label: g.requestIds.length === 1 ? g.label[0] : g.label[1],
+    since: g.oldest,
   }));
-  if (tasks.mandatesToSignOff > 0) {
-    lines.push({
+  if (tasks.mandatesToSignOff && tasks.oldestMandate) {
+    cards.push({
       key: 'mandates',
       href: '/mandates',
-      content: (
-        <>
-          <strong>
-            {tasks.mandatesToSignOff} {tasks.mandatesToSignOff === 1 ? 'mandate' : 'mandates'}
-          </strong>{' '}
-          waiting for your sign-off: <span className="action-target">Review mandates</span>
-        </>
-      ),
+      count: tasks.mandatesToSignOff,
+      label: tasks.mandatesToSignOff === 1 ? 'Mandate to sign off' : 'Mandates to sign off',
+      since: tasks.oldestMandate,
     });
   }
-  if (!lines.length) return null;
-
-  if (lines.length === 1) {
-    return (
-      <Link href={lines[0].href} className="action-panel action-panel-link">
-        <h2>Needs your action</h2>
-        <div className="action-line">
-          {lines[0].content}
-          <span className="action-arrow">→</span>
-        </div>
-      </Link>
-    );
-  }
+  if (!cards.length) return null;
   return (
-    <section className="action-panel">
-      <h2>Needs your action</h2>
-      {lines.map((l) => (
-        <Link key={l.key} href={l.href} className="action-line action-row">
-          {l.content}
-          <span className="action-arrow">→</span>
+    <nav className="task-cards" aria-label="Waiting for you">
+      {cards.map((c) => (
+        <Link key={c.key} href={c.href} className={c.key === selected ? 'task-card selected' : 'task-card'}>
+          <span className="task-count">{c.count}</span>
+          <span className="task-label">{c.label}</span>
+          <span className="task-meta">
+            <span className={isLongWait(c.since, now) ? 'waiting-long' : undefined}>
+              {c.count === 1 ? 'waiting' : 'oldest'} {formatWaiting(c.since, now)}
+            </span>
+            <span className="task-arrow">→</span>
+          </span>
         </Link>
       ))}
-    </section>
+    </nav>
   );
 }

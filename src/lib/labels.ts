@@ -85,3 +85,20 @@ export function confidenceLabel(value: number | undefined | null): string {
   if (value >= 0.5) return 'uncertain';
   return 'weak';
 }
+
+// How long something has been waiting, for the "My queue" tab and task
+// cards: "< 1 min", "45 min", "5 hours", "3 days".
+export function formatWaiting(since: Date, now: Date): string {
+  const minutes = Math.max(0, Math.floor((now.getTime() - since.getTime()) / 60000));
+  if (minutes < 1) return '< 1 min';
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? 'day' : 'days'}`;
+}
+
+// Waiting longer than this is shown in orange.
+export function isLongWait(since: Date, now: Date): boolean {
+  return now.getTime() - since.getTime() > 2 * 24 * 60 * 60 * 1000;
+}

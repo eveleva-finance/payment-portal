@@ -1,8 +1,12 @@
 // "What's waiting on me": the requests and mandates the signed-in user can
-// act on right now, for the sidebar counters and the "Needs your action"
-// block on the Requests page. Built from the same rules the Route Handlers
-// enforce (src/lib/permissions.ts) — it only points the way, it never grants
-// anything.
+// act on right now, for the sidebar counters, the task cards and the
+// "My queue" tab on the Requests page. Built from the same rules the Route
+// Handlers enforce (src/lib/permissions.ts) — it only points the way, it
+// never grants anything.
+//
+// "Waiting since" is the request's updatedAt: status only ever changes
+// through transition() in statemachine.ts, the one place a request row is
+// updated, so updatedAt is when it reached its current stage.
 
 import type { CurrentUser } from './auth';
 import { prisma } from './db';
@@ -10,42 +14,33 @@ import { canActAsCfo, canVerifyBeneficiary, isFinancialController, ownerApproval
 import { needsSecondVerifier } from './roles';
 import { getConfigValue } from './routingConfig';
 
-export interface TaskRequest {
-  id: string;
-  number: number;
-  vendorName: string | null;
-}
-
 export interface TaskGroup {
-  key: string;
-  label: string; // completes "N request(s) …", e.g. "waiting for your CFO decision"
-  requests: TaskRequest[];
-  listHref: string; // the Requests list showing them, for when there's more than one
+  key: string; // also the `task` URL parameter that narrows "My queue" to this group
+  label: [one: string, many: string]; // card title, e.g. ['CFO decision', 'CFO decisions']
+  requestIds: string[];
+  oldest: Date; // waiting since — the longest-waiting request in the group
 }
 
 export interface MyTasks {
   groups: TaskGroup[];
-  requestCount: number; // distinct requests across all groups
+  requestIds: string[]; // distinct, across all groups — the "My queue" tab
   mandatesToSignOff: number;
+  oldestMandate: Date | null;
 }
 
-const TASK_SELECT = { id: true, number: true, vendorName: true } as const;
-const NEWEST_FIRST = { number: 'desc' } as const;
+const TASK_SELECT = { id: true, updatedAt: true } as const;
 
 export async function getMyTasks(user: CurrentUser): Promise<MyTasks> {
-  const groups: TaskGroup[] = [];
+  const groups: { key: string; label: [string, string]; requests: { id: string; updatedAt: Date }[] }[] = [];
 
   // Everyone can raise requests: their own drafts, and ones sent back to them.
-  const own = await prisma.paymentRequest.findMany({
-    where: { status: 'AWAITING_CONFIRMATION', requesterName: { equals: user.name, mode: 'insensitive' } },
-    select: TASK_SELECT,
-    orderBy: NEWEST_FIRST,
-  });
   groups.push({
     key: 'confirm',
-    label: 'waiting for you to review and confirm',
-    requests: own,
-    listHref: `/?status=awaiting-confirmation&requester=${encodeURIComponent(user.name)}`,
+    label: ['Request to confirm', 'Requests to confirm'],
+    requests: await prisma.paymentRequest.findMany({
+      where: { status: 'AWAITING_CONFIRMATION', requesterName: { equals: user.name, mode: 'insensitive' } },
+      select: TASK_SELECT,
+    }),
   });
 
   // Owner Approval: the cost centres this user owns or holds a delegation for.
@@ -57,12 +52,10 @@ export async function getMyTasks(user: CurrentUser): Promise<MyTasks> {
   if (mine.length) {
     groups.push({
       key: 'owner',
-      label: 'waiting for your approval as budget owner',
-      listHref: `/?status=owner-approval${mine.length === 1 ? `&costCentre=${mine[0]}` : ''}`,
+      label: ['Budget owner approval', 'Budget owner approvals'],
       requests: await prisma.paymentRequest.findMany({
         where: { status: 'OWNER_APPROVAL', costCentreId: { in: mine } },
         select: TASK_SELECT,
-        orderBy: NEWEST_FIRST,
       }),
     });
   }
@@ -70,13 +63,8 @@ export async function getMyTasks(user: CurrentUser): Promise<MyTasks> {
   if (isFinancialController(user)) {
     groups.push({
       key: 'fc',
-      label: 'waiting for your Financial Controller review',
-      listHref: '/?status=fc-review',
-      requests: await prisma.paymentRequest.findMany({
-        where: { status: 'FC_REVIEW' },
-        select: TASK_SELECT,
-        orderBy: NEWEST_FIRST,
-      }),
+      label: ['FC review', 'FC reviews'],
+      requests: await prisma.paymentRequest.findMany({ where: { status: 'FC_REVIEW' }, select: TASK_SELECT }),
     });
   }
 
@@ -87,7 +75,6 @@ export async function getMyTasks(user: CurrentUser): Promise<MyTasks> {
     const candidates = await prisma.paymentRequest.findMany({
       where: { status: 'FC_REVIEW', beneficiaryStatus: { in: ['NEW', 'MISMATCH'] } },
       select: { ...TASK_SELECT, requesterName: true, amount: true, beneficiary: true },
-      orderBy: NEWEST_FIRST,
     });
     const toVerify = candidates.filter((r) => {
       const b = r.beneficiary;
@@ -101,28 +88,36 @@ export async function getMyTasks(user: CurrentUser): Promise<MyTasks> {
     });
     groups.push({
       key: 'verify',
-      label: 'waiting for you to verify the bank details',
-      listHref: '/?status=fc-review',
-      requests: toVerify.map((r) => ({ id: r.id, number: r.number, vendorName: r.vendorName })),
+      label: ['Bank details to verify', 'Bank details to verify'],
+      requests: toVerify.map((r) => ({ id: r.id, updatedAt: r.updatedAt })),
     });
   }
 
   let mandatesToSignOff = 0;
+  let oldestMandate: Date | null = null;
   if (await canActAsCfo(user)) {
     groups.push({
       key: 'cfo',
-      label: 'waiting for your CFO decision',
-      listHref: '/?status=cfo-decision',
-      requests: await prisma.paymentRequest.findMany({
-        where: { status: 'CFO_DECISION' },
-        select: TASK_SELECT,
-        orderBy: NEWEST_FIRST,
-      }),
+      label: ['CFO decision', 'CFO decisions'],
+      requests: await prisma.paymentRequest.findMany({ where: { status: 'CFO_DECISION' }, select: TASK_SELECT }),
     });
-    mandatesToSignOff = await prisma.mandate.count({ where: { status: 'PENDING_CFO' } });
+    const pending = await prisma.mandate.findMany({
+      where: { status: 'PENDING_CFO' },
+      select: { createdAt: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    mandatesToSignOff = pending.length;
+    oldestMandate = pending[0]?.createdAt ?? null;
   }
 
-  const nonEmpty = groups.filter((g) => g.requests.length);
-  const requestCount = new Set(nonEmpty.flatMap((g) => g.requests.map((r) => r.id))).size;
-  return { groups: nonEmpty, requestCount, mandatesToSignOff };
+  const nonEmpty = groups
+    .filter((g) => g.requests.length)
+    .map((g) => ({
+      key: g.key,
+      label: g.label,
+      requestIds: g.requests.map((r) => r.id),
+      oldest: new Date(Math.min(...g.requests.map((r) => r.updatedAt.getTime()))),
+    }));
+  const requestIds = [...new Set(nonEmpty.flatMap((g) => g.requestIds))];
+  return { groups: nonEmpty, requestIds, mandatesToSignOff, oldestMandate };
 }
