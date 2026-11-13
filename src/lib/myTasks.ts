@@ -20,6 +20,7 @@ export interface TaskGroup {
   key: string;
   label: string; // completes "N request(s) …", e.g. "waiting for your CFO decision"
   requests: TaskRequest[];
+  listHref: string; // the Requests list showing them, for when there's more than one
 }
 
 export interface MyTasks {
@@ -40,7 +41,12 @@ export async function getMyTasks(user: CurrentUser): Promise<MyTasks> {
     select: TASK_SELECT,
     orderBy: NEWEST_FIRST,
   });
-  groups.push({ key: 'confirm', label: 'waiting for you to review and confirm', requests: own });
+  groups.push({
+    key: 'confirm',
+    label: 'waiting for you to review and confirm',
+    requests: own,
+    listHref: `/?status=awaiting-confirmation&requester=${encodeURIComponent(user.name)}`,
+  });
 
   // Owner Approval: the cost centres this user owns or holds a delegation for.
   const costCentres = await prisma.costCentre.findMany({ select: { id: true, ownerName: true } });
@@ -52,6 +58,7 @@ export async function getMyTasks(user: CurrentUser): Promise<MyTasks> {
     groups.push({
       key: 'owner',
       label: 'waiting for your approval as budget owner',
+      listHref: `/?status=owner-approval${mine.length === 1 ? `&costCentre=${mine[0]}` : ''}`,
       requests: await prisma.paymentRequest.findMany({
         where: { status: 'OWNER_APPROVAL', costCentreId: { in: mine } },
         select: TASK_SELECT,
@@ -64,6 +71,7 @@ export async function getMyTasks(user: CurrentUser): Promise<MyTasks> {
     groups.push({
       key: 'fc',
       label: 'waiting for your Financial Controller review',
+      listHref: '/?status=fc-review',
       requests: await prisma.paymentRequest.findMany({
         where: { status: 'FC_REVIEW' },
         select: TASK_SELECT,
@@ -94,6 +102,7 @@ export async function getMyTasks(user: CurrentUser): Promise<MyTasks> {
     groups.push({
       key: 'verify',
       label: 'waiting for you to verify the bank details',
+      listHref: '/?status=fc-review',
       requests: toVerify.map((r) => ({ id: r.id, number: r.number, vendorName: r.vendorName })),
     });
   }
@@ -103,6 +112,7 @@ export async function getMyTasks(user: CurrentUser): Promise<MyTasks> {
     groups.push({
       key: 'cfo',
       label: 'waiting for your CFO decision',
+      listHref: '/?status=cfo-decision',
       requests: await prisma.paymentRequest.findMany({
         where: { status: 'CFO_DECISION' },
         select: TASK_SELECT,

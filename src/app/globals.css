@@ -298,8 +298,14 @@ td.row-link:first-child > a { color: var(--accent); font-weight: 600; }
 /* "Needs your action" on the Requests page (src/lib/myTasks.ts). */
 .action-panel { background: #fff7ed; border: 1px solid #f5b98a; border-left: 4px solid #c2410c; border-radius: var(--radius); padding: 12px 16px; margin-bottom: 20px; }
 .action-panel h2 { font-size: 14px; margin: 0 0 6px; color: #9a3412; }
-.action-panel ul { margin: 0; padding-left: 18px; font-size: 13.5px; }
-.action-panel li { margin: 3px 0; }
+.action-line { display: flex; align-items: baseline; gap: 4px; font-size: 13.5px; color: var(--text); }
+.action-target { color: var(--accent); font-weight: 600; }
+.action-arrow { margin-left: auto; padding-left: 12px; color: #c2410c; font-weight: 700; }
+/* The block, or each of its lines, is a link: the whole area is clickable. */
+a.action-panel-link { display: block; text-decoration: none; cursor: pointer; }
+a.action-panel-link:hover { background: #ffedd5; text-decoration: none; }
+a.action-row { margin: 0 -8px; padding: 6px 8px; border-radius: 4px; text-decoration: none; }
+a.action-row:hover { background: #ffedd5; text-decoration: none; }
 tr.needs-action td { background: #fff7ed; }
 td.nowrap, td button { white-space: nowrap; }
 .pager { display: flex; align-items: center; gap: 16px; justify-content: flex-end; padding: 12px 4px 0; font-size: 13px; }
