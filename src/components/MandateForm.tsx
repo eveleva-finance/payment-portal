@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import CurrencyInput from './CurrencyInput';
 import AmountInput from './AmountInput';
+import VendorPicker, { type VendorOption } from './VendorPicker';
 
 export interface MandateFormCostCentre {
   id: string;
@@ -27,15 +28,18 @@ const EMPTY = {
 
 export default function MandateForm({
   costCentres,
+  vendors,
   onSuccess,
 }: {
   costCentres: MandateFormCostCentre[];
+  vendors: VendorOption[];
   onSuccess?: () => void;
 }) {
   const router = useRouter();
   const [values, setValues] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [vendorError, setVendorError] = useState<string | null>(null);
 
   function set<K extends keyof typeof EMPTY>(key: K, value: string) {
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -44,6 +48,14 @@ export default function MandateForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    // Only a vendor already on file can carry a mandate (the route checks
+    // this too) — catch a typo here, under the field, before sending.
+    const typed = values.vendorName.trim().toLowerCase();
+    if (!vendors.some((v) => v.name.toLowerCase() === typed)) {
+      setVendorError('Select a vendor from the list');
+      document.getElementById('m-vendor')?.focus();
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch('/api/mandates', {
@@ -70,15 +82,26 @@ export default function MandateForm({
         Creating it is your sign-off as the budget owner. It starts matching invoices only after the CFO signs it off
         here too.
       </p>
-      <div className="row-2">
-        <div className="field-row">
-          <label htmlFor="m-name">Name</label>
-          <input id="m-name" type="text" value={values.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. Kyiv office rent — 2026" />
-        </div>
-        <div className="field-row">
-          <label htmlFor="m-vendor">Vendor (exact name as on a past invoice)</label>
-          <input id="m-vendor" type="text" value={values.vendorName} onChange={(e) => set('vendorName', e.target.value)} />
-        </div>
+      <div className="field-row">
+        <label htmlFor="m-name">Name</label>
+        <input id="m-name" type="text" value={values.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. Kyiv office rent — 2026" />
+      </div>
+      <div className={vendorError ? 'field-row has-error' : 'field-row'}>
+        <label htmlFor="m-vendor">Vendor</label>
+        <VendorPicker
+          id="m-vendor"
+          value={values.vendorName}
+          vendors={vendors}
+          onChange={(v) => {
+            set('vendorName', v);
+            setVendorError(null);
+          }}
+        />
+        {vendorError && (
+          <div className="field-error" role="alert">
+            {vendorError}
+          </div>
+        )}
       </div>
       <div className="row-2">
         <div className="field-row">

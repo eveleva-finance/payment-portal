@@ -454,3 +454,11 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
 .ml-sm { margin-left: 8px; }
 .verified-badge { font-size: 11px; font-weight: 600; color: var(--green); background: var(--green-bg); border-radius: 3px; padding: 1px 6px; white-space: nowrap; }
+.unverified-badge { font-size: 11px; font-weight: 600; color: var(--amber); background: var(--amber-bg); border-radius: 3px; padding: 1px 6px; white-space: nowrap; }
+/* Type-ahead dropdown (VendorPicker). */
+.combo { position: relative; }
+.combo-list { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 4px 0 0; padding: 4px; list-style: none; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 6px 16px rgba(20, 23, 28, .12); max-height: 240px; overflow-y: auto; }
+.combo-list li { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 4px; font-size: 13px; cursor: pointer; }
+.combo-list li.active { background: var(--accent-bg); }
+.combo-list li.muted { cursor: default; }
+.combo-tail { margin-left: auto; font-family: var(--font-mono), monospace; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
