@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Public_Sans, JetBrains_Mono } from 'next/font/google';
 import ProvectusLogo from '@/components/ProvectusLogo';
 import SidebarNav from '@/components/SidebarNav';
@@ -34,9 +35,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {user ? (
           <div className="shell">
             <aside className="sidebar">
-              <div className="sidebar-logo">
+              <Link href="/" className="sidebar-logo" aria-label="Payment Requests — home">
                 <ProvectusLogo className="sidebar-logo-mark" />
-              </div>
+              </Link>
               <SidebarNav showUsersLink={user.role === 'SUPER_ADMIN'} />
               <SignedInAs name={user.name} role={user.role} />
             </aside>

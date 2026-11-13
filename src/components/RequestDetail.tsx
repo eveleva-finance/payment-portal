@@ -19,6 +19,7 @@ import { requiresPurposeCode, PURPOSE_CODES_BY_CURRENCY } from '@/lib/purposeCod
 import { findNoInvoiceReason } from '@/lib/noInvoiceReasons';
 import CurrencyInput from './CurrencyInput';
 import AmountInput from './AmountInput';
+import PdfPreview from './PdfPreview';
 import { validateConfirmFields, type ConfirmField, type ConfirmFieldErrors } from '@/lib/confirmValidation';
 
 export interface SerializedEvent {
@@ -226,10 +227,13 @@ export default function RequestDetail({
         ) : (
           <section className="panel">
             <h2>Invoice (PDF)</h2>
-            <iframe className="pdf-frame" src={`/api/files/${request.id}`} title="Invoice PDF" />
+            <PdfPreview src={`/api/files/${request.id}`} />
             <p className="hint">
               {request.fileName} · {((request.fileBytes ?? 0) / 1024).toFixed(0)} KB · SHA-256:{' '}
-              <span className="mono">{request.fileSha256?.slice(0, 16)}…</span>
+              <span className="mono">{request.fileSha256?.slice(0, 16)}…</span> ·{' '}
+              <a href={`/api/files/${request.id}`} target="_blank" rel="noopener noreferrer">
+                Open in a new tab
+              </a>
             </p>
           </section>
         )}
