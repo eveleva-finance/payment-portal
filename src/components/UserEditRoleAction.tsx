@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { UserRole } from '@prisma/client';
 import Modal from './Modal';
+import IconButton from './IconButton';
 import RoleFields, { type InviteDepartment } from './RoleFields';
 
 export default function UserEditRoleAction({
@@ -59,9 +60,7 @@ export default function UserEditRoleAction({
 
   return (
     <>
-      <button type="button" className="secondary" onClick={show}>
-        Edit role
-      </button>
+      <IconButton icon="edit" label="Edit role" onClick={show} />
       <Modal open={open} onClose={() => setOpen(false)} title={`Edit role — ${userName}`}>
         {open && (
           <form onSubmit={save}>

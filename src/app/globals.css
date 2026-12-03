@@ -413,6 +413,35 @@ button.danger-solid { background: var(--red); color: #fff; }
 button.danger-solid:hover { background: #912018; }
 button:disabled { opacity: .55; cursor: not-allowed; }
 
+/* Icon-only row actions (IconButton.tsx): same size and order in every row,
+   with the action's name as a tooltip on hover and keyboard focus. */
+.row-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+.row-action { display: contents; } /* its link box / error spans the whole cell, under the icons */
+.row-actions .notice, .row-actions .hint { flex-basis: 100%; margin: 4px 0 0; }
+.icon-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; background: #fff; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); }
+.icon-btn:hover:not(:disabled) { background: var(--bg); color: var(--text); }
+.icon-btn.icon-danger:hover:not(:disabled) { background: var(--red-bg); border-color: #f0b9b9; color: var(--red); }
+.icon-btn.icon-success:hover:not(:disabled) { background: var(--green-bg); border-color: #a6d9d1; color: var(--green); }
+.icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.icon-btn::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0; /* grows leftwards — the actions column is the table's last */
+  z-index: 20;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #14171c;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .12s;
+}
+.icon-btn:hover::after, .icon-btn:focus-visible::after { opacity: 1; }
+
 .actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
 
 .notice {

@@ -2,8 +2,18 @@
 
 import { useState } from 'react';
 import LoginLinkBox, { type LoginLinkInfo } from './LoginLinkBox';
+import IconButton from './IconButton';
 
-export default function UserLoginLinkAction({ userId, label }: { userId: string; label: string }) {
+// `invite`: a fresh invitation (envelope); otherwise a set-password / reset link (key).
+export default function UserLoginLinkAction({
+  userId,
+  label,
+  invite,
+}: {
+  userId: string;
+  label: string;
+  invite: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState<LoginLinkInfo | null>(null);
@@ -24,10 +34,8 @@ export default function UserLoginLinkAction({ userId, label }: { userId: string;
   }
 
   return (
-    <div>
-      <button className="secondary" disabled={busy} onClick={act}>
-        {busy ? '…' : label}
-      </button>
+    <div className="row-action">
+      <IconButton icon={invite ? 'mail' : 'key'} label={label} disabled={busy} onClick={act} />
       {error && (
         <div className="hint" style={{ color: 'var(--red)' }}>
           {error}

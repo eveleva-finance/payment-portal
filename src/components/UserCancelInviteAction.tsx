@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import IconButton from './IconButton';
 
 export default function UserCancelInviteAction({ userId, userName }: { userId: string; userName: string }) {
   const router = useRouter();
@@ -25,10 +26,8 @@ export default function UserCancelInviteAction({ userId, userName }: { userId: s
   }
 
   return (
-    <div>
-      <button type="button" className="danger" disabled={busy} onClick={act}>
-        {busy ? '…' : 'Cancel invitation'}
-      </button>
+    <div className="row-action">
+      <IconButton icon="cancel" label="Cancel invitation" tone="danger" disabled={busy} onClick={act} />
       {error && <div className="hint" style={{ color: 'var(--red)' }}>{error}</div>}
     </div>
   );
