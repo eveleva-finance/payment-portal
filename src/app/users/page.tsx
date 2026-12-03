@@ -99,13 +99,18 @@ export default async function UsersPage() {
                   </td>
                   <td>
                     {u.id !== me.id && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div className="row-actions">
                         <UserEditRoleAction userId={u.id} userName={u.name} currentRole={u.role} departments={departments} />
                         {u.active && (
                           <UserLoginLinkAction
                             userId={u.id}
+                            invite={!u.passwordHash && !u.lastLoginAt}
                             label={
-                              u.passwordHash ? 'Send password reset' : u.lastLoginAt ? 'Send set-password link' : 'Resend invitation'
+                              u.passwordHash
+                                ? 'Send password reset link'
+                                : u.lastLoginAt
+                                  ? 'Send set-password link'
+                                  : 'Resend invitation email'
                             }
                           />
                         )}

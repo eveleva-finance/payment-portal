@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import IconButton from './IconButton';
 
 export default function UserToggleActiveAction({ userId, active }: { userId: string; active: boolean }) {
   const router = useRouter();
@@ -28,10 +29,14 @@ export default function UserToggleActiveAction({ userId, active }: { userId: str
   }
 
   return (
-    <div>
-      <button className={active ? 'danger' : 'secondary'} disabled={busy} onClick={act}>
-        {busy ? '…' : active ? 'Deactivate' : 'Reactivate'}
-      </button>
+    <div className="row-action">
+      <IconButton
+        icon={active ? 'userOff' : 'userOn'}
+        label={active ? 'Deactivate user' : 'Reactivate user'}
+        tone={active ? 'danger' : 'success'}
+        disabled={busy}
+        onClick={act}
+      />
       {error && (
         <div className="hint" style={{ color: 'var(--red)' }}>
           {error}
