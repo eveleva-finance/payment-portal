@@ -2,15 +2,24 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { RequestStatus, BeneficiaryStatus, ValidationStatus, CfoMode, MandateState } from '@prisma/client';
+import type {
+  RequestStatus,
+  PaymentStatus,
+  BeneficiaryStatus,
+  ValidationStatus,
+  CfoMode,
+  MandateState,
+} from '@prisma/client';
 import {
   STATUS_LABELS,
+  PAYMENT_STATUS_LABELS,
   BENEFICIARY_STATUS_LABELS,
   VALIDATION_STATUS_LABELS,
   eventLabel,
   formatMoney,
   formatDate,
   formatDateTime,
+  formatDay,
   confidenceClass,
   confidenceLabel,
 } from '@/lib/labels';
@@ -38,6 +47,10 @@ export interface SerializedRequest {
   id: string;
   number: number;
   status: RequestStatus;
+  paymentStatus: PaymentStatus | null;
+  paidOn: string | null; // YYYY-MM-DD
+  paidBy: string | null;
+  approvedAt: string | null;
   fileName: string | null;
   fileBytes: number | null;
   fileSha256: string | null;
@@ -179,6 +192,7 @@ export interface ViewerRights {
   canFcReview: boolean;
   canVerify: boolean;
   canCfoDecide: boolean;
+  canMarkPaid: boolean;
 }
 
 function costCentreLabel(cc: SerializedCostCentre): string {
@@ -205,6 +219,14 @@ export default function RequestDetail({
       <h1>
         Request <span className="mono">#{request.number}</span>{' '}
         <span className={`status-pill status-${request.status}`}>{STATUS_LABELS[request.status]}</span>
+        {request.paymentStatus && (
+          <>
+            {' '}
+            <span className={`status-pill payment-${request.paymentStatus}`}>
+              {PAYMENT_STATUS_LABELS[request.paymentStatus]}
+            </span>
+          </>
+        )}
       </h1>
       <p className="lead">
         Requester: {request.requesterName} · created {formatDateTime(request.createdAt)} · updated{' '}
@@ -239,6 +261,9 @@ export default function RequestDetail({
         )}
 
         <div>
+          {/* First in the column: for the Payment Officer it's the action on this page. */}
+          {request.paymentStatus && <PaymentPanel request={request} viewer={viewer} />}
+
           {request.status === 'EXTRACTING' && (
             <section className="panel">
               <h2>Extracting</h2>
@@ -291,6 +316,7 @@ export default function RequestDetail({
               {request.paymentInstruction && <PaymentInstructionSummary instruction={request.paymentInstruction} />}
             </section>
           )}
+
 
           {request.status === 'REJECTED' && (
             <section className="panel">
@@ -829,6 +855,76 @@ function CfoDecisionPanel({ request, viewer }: { request: SerializedRequest; vie
             </button>
           </div>
         </>
+      )}
+    </section>
+  );
+}
+
+// The payment step after approval: a Payment Officer enters the date the
+// payment was made and marks it paid (final); everyone else sees where it is.
+function PaymentPanel({ request, viewer }: { request: SerializedRequest; viewer: ViewerRights }) {
+  const router = useRouter();
+  // Dates in the viewer's own calendar: today, and the day it was approved.
+  const localDay = (d: Date) => d.toLocaleDateString('en-CA');
+  const today = localDay(new Date());
+  const earliest = request.approvedAt ? localDay(new Date(request.approvedAt)) : undefined;
+  const [paidOn, setPaidOn] = useState(today);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function markPaid(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (!paidOn) return setError('Enter the date the payment was made');
+    if (!window.confirm(`Mark request #${request.number} as paid on ${formatDay(paidOn)}? This can’t be undone.`)) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/requests/${request.id}/mark-paid`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paidOn }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to mark as paid');
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <h2>Payment</h2>
+      {request.paymentStatus === 'PAID' ? (
+        <div className="notice notice-good">
+          <strong>Paid</strong> on {formatDay(request.paidOn)}
+          {request.paidBy && <> by {request.paidBy}</>}.
+        </div>
+      ) : viewer.canMarkPaid ? (
+        <form onSubmit={markPaid}>
+          {error && <div className="error-banner">{error}</div>}
+          <div className="field-row">
+            <label htmlFor="paid-on">Payment date</label>
+            <input
+              id="paid-on"
+              type="date"
+              value={paidOn}
+              min={earliest}
+              max={today}
+              onChange={(e) => setPaidOn(e.target.value)}
+            />
+          </div>
+          <p className="hint">Marking it paid is final — it can’t be undone.</p>
+          <div className="actions">
+            <button type="submit" className="success" disabled={busy}>
+              {busy ? 'Saving…' : 'Mark as paid'}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <WaitingFor>To be paid — waiting for a Payment Officer to make the payment and mark it as paid.</WaitingFor>
       )}
     </section>
   );

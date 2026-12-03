@@ -4,13 +4,21 @@
 // Handlers enforce (src/lib/permissions.ts) — it only points the way, it
 // never grants anything.
 //
-// "Waiting since" is the request's updatedAt: status only ever changes
-// through transition() in statemachine.ts, the one place a request row is
-// updated, so updatedAt is when it reached its current stage.
+// "Waiting since" is the request's updatedAt: a request row is only ever
+// updated by transition() (and, once approved, markPaid()) in
+// statemachine.ts, so for anything still waiting, updatedAt is when it
+// reached its current stage.
 
 import type { CurrentUser } from './auth';
 import { prisma } from './db';
-import { canActAsCfo, canVerifyBeneficiary, isFinancialController, ownerApprovalRight, sameName } from './permissions';
+import {
+  canActAsCfo,
+  canMarkPaid,
+  canVerifyBeneficiary,
+  isFinancialController,
+  ownerApprovalRight,
+  sameName,
+} from './permissions';
 import { needsSecondVerifier } from './roles';
 import { getConfigValue } from './routingConfig';
 
@@ -90,6 +98,19 @@ export async function getMyTasks(user: CurrentUser): Promise<MyTasks> {
       key: 'verify',
       label: ['Bank details to verify', 'Bank details to verify'],
       requests: toVerify.map((r) => ({ id: r.id, updatedAt: r.updatedAt })),
+    });
+  }
+
+  // Payment Officer: approved requests still to be paid (waiting since the
+  // approval — the last transition).
+  if (canMarkPaid(user)) {
+    groups.push({
+      key: 'pay',
+      label: ['To be paid', 'To be paid'],
+      requests: await prisma.paymentRequest.findMany({
+        where: { status: 'APPROVED', paymentStatus: 'TO_BE_PAID' },
+        select: TASK_SELECT,
+      }),
     });
   }
 

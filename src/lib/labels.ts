@@ -1,4 +1,4 @@
-import type { RequestStatus, BeneficiaryStatus, ValidationStatus } from '@prisma/client';
+import type { PaymentStatus, RequestStatus, BeneficiaryStatus, ValidationStatus } from '@prisma/client';
 
 export const STATUS_LABELS: Record<RequestStatus, string> = {
   EXTRACTING: 'Extracting',
@@ -8,6 +8,13 @@ export const STATUS_LABELS: Record<RequestStatus, string> = {
   CFO_DECISION: 'CFO Decision',
   APPROVED: 'Approved',
   REJECTED: 'Rejected',
+};
+
+// The payment step after approval, shown next to the status (see
+// PaymentStatus in schema.prisma).
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  TO_BE_PAID: 'To be paid',
+  PAID: 'Paid',
 };
 
 export const BENEFICIARY_STATUS_LABELS: Record<BeneficiaryStatus, string> = {
@@ -44,6 +51,7 @@ export const EVENT_LABELS: Record<string, string> = {
   beneficiary_verified: 'Beneficiary verified',
   beneficiary_second_verified: 'Beneficiary second-verified',
   payment_instruction_built: 'Payment instruction built',
+  paid: 'Marked as paid',
 };
 
 export function eventLabel(eventType: string): string {
@@ -101,4 +109,14 @@ export function formatWaiting(since: Date, now: Date): string {
 // Waiting longer than this is shown in orange.
 export function isLongWait(since: Date, now: Date): boolean {
   return now.getTime() - since.getTime() > 2 * 24 * 60 * 60 * 1000;
+}
+
+// A calendar date stored as @db.Date (e.g. paidOn), shown as DD/MM/YYYY
+// from its YYYY-MM-DD parts — never through the viewer's time zone, which
+// could move it a day.
+export function formatDay(value: Date | string | null | undefined): string {
+  if (!value) return '—';
+  const iso = typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+  const [y, m, d] = iso.split('-');
+  return d && m && y ? `${d}/${m}/${y}` : '—';
 }

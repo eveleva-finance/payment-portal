@@ -11,6 +11,7 @@ export const USER_ROLES: UserRole[] = [
   'FINANCIAL_CONTROLLER',
   'VENDOR_ADMINISTRATOR',
   'BUDGET_OWNER',
+  'PAYMENT_OFFICER',
   'REQUESTER',
 ];
 
@@ -22,6 +23,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   FINANCIAL_CONTROLLER: 'Financial Controller',
   VENDOR_ADMINISTRATOR: 'Vendor Administrator',
   BUDGET_OWNER: 'Budget Owner',
+  PAYMENT_OFFICER: 'Payment Officer',
   REQUESTER: 'Requester',
 };
 
@@ -33,5 +35,6 @@ export const ROLE_DESCRIPTIONS: Record<UserRole, string> = {
   FINANCIAL_CONTROLLER: 'Acts at FC Review — approve, reject, return for correction, re-code the cost centre. Adds cost centres.',
   VENDOR_ADMINISTRATOR: "Verifies a new or changed vendor's bank details — never on a request they raised themselves.",
   BUDGET_OWNER: 'Approves, rejects or returns requests for the cost centre(s) they own; delegates them while away; creates mandates for them.',
+  PAYMENT_OFFICER: 'Marks approved requests as paid, with the date the payment was made. Approves nothing.',
   REQUESTER: 'Raises requests and confirms their own. (Every role can raise requests — this one does nothing else.)',
 };

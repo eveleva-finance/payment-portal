@@ -61,6 +61,13 @@ export function isCeoOrCfo(user: CurrentUser): boolean {
   return user.role === 'CEO' || user.role === 'CFO';
 }
 
+// The payment step after approval: only a Payment Officer marks a request
+// as paid. (Not in the design doc — added for this demo; see PaymentStatus
+// in schema.prisma.)
+export function canMarkPaid(user: CurrentUser): boolean {
+  return user.role === 'PAYMENT_OFFICER';
+}
+
 // Not specified by the design doc beyond "Finance maintains" the cost
 // centre list — simplified to the FC plus the CEO/CFO, and the Super Admin,
 // who invites budget owners and so has to be able to give them a department.
