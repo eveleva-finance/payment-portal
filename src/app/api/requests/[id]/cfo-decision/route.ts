@@ -7,6 +7,7 @@ import { finalizeApprovedPayment } from '@/lib/paymentInstruction';
 import { resolvePaymentMeans } from '@/lib/paymentMeans';
 import { getCurrentUser } from '@/lib/auth';
 import { canActAsCfo } from '@/lib/permissions';
+import { formatPayDay, payOnError } from '@/lib/paymentDays';
 import type { RequestStatus } from '@prisma/client';
 
 type Action = 'release' | 'approve' | 'reject' | 'return';
@@ -64,16 +65,32 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
   const actor = user.name;
 
+  // Approving schedules the payment: a working day (default: the next
+  // Tue/Thu payment run, chosen in the browser) and, optionally, urgent.
+  const approving = action === 'release' || action === 'approve';
+  const payOn = typeof body?.payOn === 'string' ? body.payOn.trim() : '';
+  const urgent = body?.urgent === true;
+  if (approving) {
+    const error = payOnError(payOn);
+    if (error) return NextResponse.json({ error }, { status: 400 });
+  }
+  const schedule = `payment on ${formatPayDay(payOn)}${urgent ? ', urgent' : ''}`;
+
   try {
     const updated = await transition({
       requestId: id,
       to: TARGET[action],
       actor,
       eventType: EVENT_TYPE[action],
-      comment:
-        comment ||
-        (action === 'release' ? 'CFO released the payment' : action === 'approve' ? 'CFO approved the request' : undefined),
-      data: action === 'reject' ? { rejectReason: comment } : undefined,
+      comment: approving
+        ? `${comment || (action === 'release' ? 'CFO released the payment' : 'CFO approved the request')} — ${schedule}`
+        : comment || undefined,
+      data:
+        action === 'reject'
+          ? { rejectReason: comment }
+          : approving
+            ? { payOn: new Date(payOn), payUrgent: urgent, payScheduledBy: actor }
+            : undefined,
     });
 
     if (action === 'release' || action === 'approve') {

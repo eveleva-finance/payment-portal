@@ -150,6 +150,12 @@ model PaymentRequest {
   paymentStatus PaymentStatus?
   paidOn        DateTime?      @db.Date // the date the payment was made, as entered by the Payment Officer
   paidBy        String?
+  // When it should be paid, set by whoever approves it (FC or CFO): the
+  // next payment run (Tuesday or Thursday) by default, or any other working
+  // day. Urgent = "needs more attention" (CFO only). See src/lib/paymentDays.ts.
+  payOn          DateTime? @db.Date
+  payUrgent      Boolean   @default(false)
+  payScheduledBy String?
 
   // Phase 2: set when the request is confirmed, from matching the confirmed
   // vendor + bank fields against the beneficiary registry.

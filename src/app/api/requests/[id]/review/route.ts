@@ -10,6 +10,7 @@ import { evaluateCfoTrigger } from '@/lib/cfoTrigger';
 import { resolvePaymentMeans } from '@/lib/paymentMeans';
 import { getCurrentUser } from '@/lib/auth';
 import { isFinancialController, findCostCentreOwner } from '@/lib/permissions';
+import { formatPayDay, payOnError } from '@/lib/paymentDays';
 import type { RequestStatus } from '@prisma/client';
 
 type Action = 'approve' | 'reject' | 'return' | 'recode';
@@ -160,8 +161,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         transitionComment = `Passed to the CFO (${cfoTrigger.mode === 'RELEASE' ? 'release' : 'approval'}): ${cfoTrigger.reasons.join('; ')}`;
         data = { cfoMode: cfoTrigger.mode, cfoTriggerReasons: cfoTrigger.reasons as unknown as object };
       } else {
+        // The FC's approval is the last one: it schedules the payment (a
+        // working day — default the next Tue/Thu payment run, chosen in
+        // the browser). Only the CFO can mark one urgent.
+        const payOn = typeof body?.payOn === 'string' ? body.payOn.trim() : '';
+        const payError = payOnError(payOn);
+        if (payError) return NextResponse.json({ error: payError }, { status: 400 });
         target = 'APPROVED';
-        transitionComment = comment || 'Financial Controller approved the request';
+        transitionComment = `${comment || 'Financial Controller approved the request'} — payment on ${formatPayDay(payOn)}`;
+        data = { payOn: new Date(payOn), payUrgent: false, payScheduledBy: actor };
       }
     } else if (action === 'recode') {
       const label = (cc: { name: string; ownerName: string } | null) => (cc ? `${cc.name} (${cc.ownerName})` : null);

@@ -29,6 +29,8 @@ import { findNoInvoiceReason } from '@/lib/noInvoiceReasons';
 import CurrencyInput from './CurrencyInput';
 import AmountInput from './AmountInput';
 import PdfPreview from './PdfPreview';
+import PaymentDatePicker, { defaultPayOn } from './PaymentDatePicker';
+import { formatPayDay, isWorkingDay } from '@/lib/paymentDays';
 import { validateConfirmFields, type ConfirmField, type ConfirmFieldErrors } from '@/lib/confirmValidation';
 
 export interface SerializedEvent {
@@ -51,6 +53,10 @@ export interface SerializedRequest {
   paidOn: string | null; // YYYY-MM-DD
   paidBy: string | null;
   approvedAt: string | null;
+  payOn: string | null; // YYYY-MM-DD, set on approval
+  payUrgent: boolean;
+  payScheduledBy: string | null;
+  fcApproveGoesToCfo: boolean;
   fileName: string | null;
   fileBytes: number | null;
   fileSha256: string | null;
@@ -225,6 +231,12 @@ export default function RequestDetail({
             <span className={`status-pill payment-${request.paymentStatus}`}>
               {PAYMENT_STATUS_LABELS[request.paymentStatus]}
             </span>
+            {request.paymentStatus === 'TO_BE_PAID' && request.payUrgent && (
+              <>
+                {' '}
+                <span className="status-pill payment-URGENT">Urgent</span>
+              </>
+            )}
           </>
         )}
       </h1>
@@ -586,6 +598,7 @@ function ReviewPanel({
   const router = useRouter();
   const [comment, setComment] = useState('');
   const [recodeCostCentreId, setRecodeCostCentreId] = useState('');
+  const [payOn, setPayOn] = useState(defaultPayOn);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -613,12 +626,16 @@ function ReviewPanel({
       setError('Select the cost centre to re-code this request to');
       return;
     }
+    if (action === 'approve' && !request.fcApproveGoesToCfo && (!payOn || !isWorkingDay(payOn))) {
+      setError('Choose a working day for the payment');
+      return;
+    }
     setBusy(action);
     try {
       const res = await fetch(`/api/requests/${request.id}/review`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, comment, costCentreId: recodeCostCentreId || undefined }),
+        body: JSON.stringify({ action, comment, costCentreId: recodeCostCentreId || undefined, payOn }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Action failed');
@@ -660,6 +677,11 @@ function ReviewPanel({
             <label htmlFor="comment">Comment (required for reject, return or re-code)</label>
             <textarea id="comment" value={comment} onChange={(e) => setComment(e.target.value)} />
           </div>
+          {request.fcApproveGoesToCfo ? (
+            <p className="hint">Approving passes it on to the CFO, who sets the payment date.</p>
+          ) : (
+            <PaymentDatePicker id="fc-pay-on" value={payOn} onChange={setPayOn} />
+          )}
           <div className="actions">
             <button
               className="success"
@@ -667,7 +689,11 @@ function ReviewPanel({
               title={needsVerification ? 'Verify the beneficiary above before approving' : undefined}
               onClick={() => act('approve')}
             >
-              {busy === 'approve' ? 'Approving…' : 'Approve'}
+              {busy === 'approve'
+                ? 'Approving…'
+                : request.fcApproveGoesToCfo || !payOn
+                  ? 'Approve'
+                  : `Approve · pay on ${formatPayDay(payOn, false)}`}
             </button>
             <button className="warning" disabled={busy !== null} onClick={() => act('return')}>
               {busy === 'return' ? 'Returning…' : 'Return for correction'}
@@ -789,6 +815,8 @@ function CfoDecisionPanel({ request, viewer }: { request: SerializedRequest; vie
   const [error, setError] = useState<string | null>(null);
 
   const isRelease = request.cfoMode === 'RELEASE';
+  const [payOn, setPayOn] = useState(defaultPayOn);
+  const [urgent, setUrgent] = useState(false);
 
   async function act(action: 'release' | 'approve' | 'reject' | 'return') {
     setError(null);
@@ -796,12 +824,16 @@ function CfoDecisionPanel({ request, viewer }: { request: SerializedRequest; vie
       setError('Enter a reason in the comment field');
       return;
     }
+    if ((action === 'release' || action === 'approve') && (!payOn || !isWorkingDay(payOn))) {
+      setError('Choose a working day for the payment');
+      return;
+    }
     setBusy(action);
     try {
       const res = await fetch(`/api/requests/${request.id}/cfo-decision`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, comment }),
+        body: JSON.stringify({ action, comment, payOn, urgent }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Action failed');
@@ -812,6 +844,7 @@ function CfoDecisionPanel({ request, viewer }: { request: SerializedRequest; vie
       setBusy(null);
     }
   }
+  const payLabel = payOn ? ` · pay on ${formatPayDay(payOn, false)}` : '';
 
   return (
     <section className="panel">
@@ -837,14 +870,15 @@ function CfoDecisionPanel({ request, viewer }: { request: SerializedRequest; vie
             <label htmlFor="cfo-comment">Comment (required for reject or return)</label>
             <textarea id="cfo-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
           </div>
+          <PaymentDatePicker id="cfo-pay-on" value={payOn} onChange={setPayOn} urgent={urgent} onUrgent={setUrgent} />
           <div className="actions">
             {isRelease ? (
               <button className="success" disabled={busy !== null} onClick={() => act('release')}>
-                {busy === 'release' ? 'Releasing…' : 'Release'}
+                {busy === 'release' ? 'Releasing…' : `Release${payLabel}`}
               </button>
             ) : (
               <button className="success" disabled={busy !== null} onClick={() => act('approve')}>
-                {busy === 'approve' ? 'Approving…' : 'Approve'}
+                {busy === 'approve' ? 'Approving…' : `Approve${payLabel}`}
               </button>
             )}
             <button className="warning" disabled={busy !== null} onClick={() => act('return')}>
@@ -868,7 +902,15 @@ function PaymentPanel({ request, viewer }: { request: SerializedRequest; viewer:
   const localDay = (d: Date) => d.toLocaleDateString('en-CA');
   const today = localDay(new Date());
   const earliest = request.approvedAt ? localDay(new Date(request.approvedAt)) : undefined;
-  const [paidOn, setPaidOn] = useState(today);
+  // Defaults to the scheduled day once it has come; until then, today.
+  const [paidOn, setPaidOn] = useState(request.payOn && request.payOn <= today ? request.payOn : today);
+  const scheduled = request.payOn && (
+    <p className="pay-schedule">
+      Scheduled for <strong>{formatPayDay(request.payOn)}</strong>
+      {request.payUrgent && <span className="status-pill payment-URGENT ml-sm">Urgent</span>}
+      {request.payScheduledBy && <span className="muted"> · by {request.payScheduledBy}</span>}
+    </p>
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -905,6 +947,7 @@ function PaymentPanel({ request, viewer }: { request: SerializedRequest; viewer:
       ) : viewer.canMarkPaid ? (
         <form onSubmit={markPaid}>
           {error && <div className="error-banner">{error}</div>}
+          {scheduled}
           <div className="field-row">
             <label htmlFor="paid-on">Payment date</label>
             <input
@@ -924,7 +967,10 @@ function PaymentPanel({ request, viewer }: { request: SerializedRequest; viewer:
           </div>
         </form>
       ) : (
-        <WaitingFor>To be paid — waiting for a Payment Officer to make the payment and mark it as paid.</WaitingFor>
+        <>
+          {scheduled}
+          <WaitingFor>To be paid — waiting for a Payment Officer to make the payment and mark it as paid.</WaitingFor>
+        </>
       )}
     </section>
   );

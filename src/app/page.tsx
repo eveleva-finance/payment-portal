@@ -18,6 +18,7 @@ import { getConfigValue } from '@/lib/routingConfig';
 import { isBeneficiaryVerified } from '@/lib/roles';
 import { requireUser } from '@/lib/auth';
 import { getMyTasks, type MyTasks } from '@/lib/myTasks';
+import { formatPayDay } from '@/lib/paymentDays';
 
 export const dynamic = 'force-dynamic';
 
@@ -197,7 +198,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const requests = await prisma.paymentRequest.findMany({
     where,
     include: ROW_INCLUDE,
-    orderBy: inQueue ? { updatedAt: 'asc' } : { number: 'desc' },
+    // My queue: urgent payments first, then by payment date, then longest waiting.
+    orderBy: inQueue
+      ? [{ payUrgent: 'desc' }, { payOn: { sort: 'asc', nulls: 'last' } }, { updatedAt: 'asc' }]
+      : { number: 'desc' },
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
   });
@@ -385,7 +389,15 @@ function RequestRow({
             <span className={`status-pill payment-${request.paymentStatus}`}>
               {PAYMENT_STATUS_LABELS[request.paymentStatus]}
             </span>
-            {request.paidOn && <div className="hint">{formatDay(request.paidOn)}</div>}
+            {request.paymentStatus === 'TO_BE_PAID' && request.payUrgent && (
+              <span className="status-pill payment-URGENT ml-sm">Urgent</span>
+            )}
+            {request.paymentStatus === 'PAID' && request.paidOn && (
+              <div className="hint">{formatDay(request.paidOn)}</div>
+            )}
+            {request.paymentStatus === 'TO_BE_PAID' && request.payOn && (
+              <div className="hint">pay on {formatPayDay(request.payOn.toISOString())}</div>
+            )}
           </>
         ) : (
           <span className="muted">—</span>
@@ -415,6 +427,7 @@ function TaskCards({ tasks, selected, now }: { tasks: MyTasks; selected?: string
     count: g.requestIds.length,
     label: g.requestIds.length === 1 ? g.label[0] : g.label[1],
     since: g.oldest,
+    urgent: g.urgent,
   }));
   if (tasks.mandatesToSignOff && tasks.oldestMandate) {
     cards.push({
@@ -423,6 +436,7 @@ function TaskCards({ tasks, selected, now }: { tasks: MyTasks; selected?: string
       count: tasks.mandatesToSignOff,
       label: tasks.mandatesToSignOff === 1 ? 'Mandate to sign off' : 'Mandates to sign off',
       since: tasks.oldestMandate,
+      urgent: 0,
     });
   }
   if (!cards.length) return null;
@@ -433,9 +447,13 @@ function TaskCards({ tasks, selected, now }: { tasks: MyTasks; selected?: string
           <span className="task-count">{c.count}</span>
           <span className="task-label">{c.label}</span>
           <span className="task-meta">
-            <span className={isLongWait(c.since, now) ? 'waiting-long' : undefined}>
-              {c.count === 1 ? 'waiting' : 'oldest'} {formatWaiting(c.since, now)}
-            </span>
+            {c.urgent > 0 ? (
+              <span className="waiting-long">{c.urgent} urgent</span>
+            ) : (
+              <span className={isLongWait(c.since, now) ? 'waiting-long' : undefined}>
+                {c.count === 1 ? 'waiting' : 'oldest'} {formatWaiting(c.since, now)}
+              </span>
+            )}
             <span className="task-arrow">→</span>
           </span>
         </Link>
