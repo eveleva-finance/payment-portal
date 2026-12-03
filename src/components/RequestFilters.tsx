@@ -83,110 +83,115 @@ export default function RequestFilters({
 
   return (
     <form className="filters" onSubmit={apply}>
-      <div className="filter wide">
-        <label htmlFor="f-q">Search</label>
-        <input
-          id="f-q"
-          type="text"
-          placeholder="Vendor, invoice no. or #"
-          value={values.q}
-          onChange={(e) => set('q')(e.target.value)}
-        />
-      </div>
-      <div className="filter">
-        <label htmlFor="f-requester">Requester</label>
-        <select id="f-requester" value={values.requester} onChange={(e) => set('requester')(e.target.value)}>
-          <option value="">Anyone</option>
-          {requesters.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="filter">
-        <label htmlFor="f-cc">Cost centre</label>
-        <select id="f-cc" value={values.costCentre} onChange={(e) => set('costCentre')(e.target.value)}>
-          <option value="">Any</option>
-          {costCentres.map((cc) => (
-            <option key={cc.id} value={cc.id}>
-              {cc.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="filter narrow">
-        <label htmlFor="f-currency">Currency</label>
-        <select id="f-currency" value={values.currency} onChange={(e) => set('currency')(e.target.value)}>
-          <option value="">Any</option>
-          {currencies.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="filter-group">
+      {/* Row 1: every field; row 2: the checkbox and the buttons. */}
+      <div className="filters-main">
+        <div className="filter wide">
+          <label htmlFor="f-q">Search</label>
+          <input
+            id="f-q"
+            type="text"
+            placeholder="Vendor, invoice no. or #"
+            value={values.q}
+            onChange={(e) => set('q')(e.target.value)}
+          />
+        </div>
         <div className="filter">
-          <label htmlFor="f-amount-mode">Amount</label>
-          <select id="f-amount-mode" value={amountMode} onChange={(e) => setAmountMode(e.target.value as AmountMode)}>
-            <option value="any">Any amount</option>
-            <option value="exact">Exactly</option>
-            <option value="range">From – to</option>
+          <label htmlFor="f-requester">Requester</label>
+          <select id="f-requester" value={values.requester} onChange={(e) => set('requester')(e.target.value)}>
+            <option value="">Anyone</option>
+            {requesters.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
           </select>
         </div>
-        {amountMode === 'exact' && (
+        <div className="filter">
+          <label htmlFor="f-cc">Cost centre</label>
+          <select id="f-cc" value={values.costCentre} onChange={(e) => set('costCentre')(e.target.value)}>
+            <option value="">Any</option>
+            {costCentres.map((cc) => (
+              <option key={cc.id} value={cc.id}>
+                {cc.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="filter narrow">
+          <label htmlFor="f-currency">Currency</label>
+          <select id="f-currency" value={values.currency} onChange={(e) => set('currency')(e.target.value)}>
+            <option value="">Any</option>
+            {currencies.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="filter-group">
           <div className="filter">
-            <label htmlFor="f-amount">Exact amount</label>
-            <AmountInput id="f-amount" value={values.amount} onChange={set('amount')} />
+            <label htmlFor="f-amount-mode">Amount</label>
+            <select id="f-amount-mode" value={amountMode} onChange={(e) => setAmountMode(e.target.value as AmountMode)}>
+              <option value="any">Any amount</option>
+              <option value="exact">Exactly</option>
+              <option value="range">From – to</option>
+            </select>
           </div>
-        )}
-        {amountMode === 'range' && (
-          <>
+          {amountMode === 'exact' && (
             <div className="filter">
-              <label htmlFor="f-amount-min">From</label>
-              <AmountInput id="f-amount-min" value={values.amountMin} onChange={set('amountMin')} />
+              <label htmlFor="f-amount">Exact amount</label>
+              <AmountInput id="f-amount" value={values.amount} onChange={set('amount')} />
             </div>
-            <div className="filter">
-              <label htmlFor="f-amount-max">To</label>
-              <AmountInput id="f-amount-max" value={values.amountMax} onChange={set('amountMax')} />
-            </div>
-          </>
-        )}
+          )}
+          {amountMode === 'range' && (
+            <>
+              <div className="filter">
+                <label htmlFor="f-amount-min">From</label>
+                <AmountInput id="f-amount-min" value={values.amountMin} onChange={set('amountMin')} />
+              </div>
+              <div className="filter">
+                <label htmlFor="f-amount-max">To</label>
+                <AmountInput id="f-amount-max" value={values.amountMax} onChange={set('amountMax')} />
+              </div>
+            </>
+          )}
+        </div>
+        <div className="filter range">
+          <label htmlFor="f-submitted">Submitted</label>
+          <DateRangeField
+            id="f-submitted"
+            from={values.from}
+            to={values.to}
+            onChange={(from, to) => setValues((v) => ({ ...v, from, to }))}
+          />
+        </div>
+        <div className="filter range">
+          <label htmlFor="f-payment-date">Payment date</label>
+          <DateRangeField
+            id="f-payment-date"
+            from={values.payFrom}
+            to={values.payTo}
+            onChange={(payFrom, payTo) => setValues((v) => ({ ...v, payFrom, payTo }))}
+          />
+        </div>
       </div>
-      <div className="filter range">
-        <label htmlFor="f-submitted">Submitted</label>
-        <DateRangeField
-          id="f-submitted"
-          from={values.from}
-          to={values.to}
-          onChange={(from, to) => setValues((v) => ({ ...v, from, to }))}
-        />
-      </div>
-      <div className="filter range">
-        <label htmlFor="f-payment-date">Payment date</label>
-        <DateRangeField
-          id="f-payment-date"
-          from={values.payFrom}
-          to={values.payTo}
-          onChange={(payFrom, payTo) => setValues((v) => ({ ...v, payFrom, payTo }))}
-        />
-      </div>
-      <label className="filter-check">
-        <input
-          type="checkbox"
-          checked={values.noInvoice === '1'}
-          onChange={(e) => set('noInvoice')(e.target.checked ? '1' : '')}
-        />
-        No invoice only
-      </label>
-      <div className="filter-actions">
-        <button type="submit" className="primary">
-          Apply
-        </button>
-        <button type="button" className="secondary" onClick={reset}>
-          Reset
-        </button>
+      <div className="filters-bottom">
+        <label className="filter-check">
+          <input
+            type="checkbox"
+            checked={values.noInvoice === '1'}
+            onChange={(e) => set('noInvoice')(e.target.checked ? '1' : '')}
+          />
+          No invoice only
+        </label>
+        <div className="filter-actions">
+          <button type="submit" className="primary">
+            Apply
+          </button>
+          <button type="button" className="secondary" onClick={reset}>
+            Reset
+          </button>
+        </div>
       </div>
     </form>
   );

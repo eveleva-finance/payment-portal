@@ -287,16 +287,20 @@ td.row-link:first-child > a { color: var(--accent); font-weight: 600; }
 .status-tabs a:hover { color: var(--text); text-decoration: none; }
 .status-tabs a.active { background: var(--panel); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
 .status-tabs .count { font-weight: 400; font-size: 11.5px; color: var(--muted); margin-left: 3px; }
-.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
-.filters .filter { flex: 0 1 150px; min-width: 120px; }
-.filters .filter-group { display: flex; align-items: flex-end; gap: 12px; } /* amount / date fields wrap together */
-.filters .filter.wide { flex-basis: 220px; }
-.filters .filter.narrow { flex-basis: 100px; min-width: 90px; }
+.filters { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+/* Row 1 holds every field and shares the width between them; it only wraps on narrow screens. */
+.filters-main { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; }
+.filters-main .filter { flex: 1 1 0; min-width: 110px; }
+.filters-main .filter-group { display: contents; } /* amount mode + its inputs sit in the row like the rest */
+.filters-main .filter.wide { flex-grow: 1.5; min-width: 150px; }
+.filters-main .filter.narrow { flex-grow: 0.6; min-width: 80px; }
+.filters-bottom { display: flex; align-items: center; gap: 12px; }
+.filters-main input[type=text], .filters-main select { height: 36px; box-sizing: border-box; } /* one height for the whole row */
 .filters label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 5px; }
 .filters label.filter-check { display: flex; align-items: center; gap: 6px; height: 36px; margin: 0; font-size: 13px; font-weight: 400; color: var(--text); text-transform: none; letter-spacing: 0; }
 .filters .filter-actions { display: flex; gap: 8px; margin-left: auto; }
 /* One field per date range (DateRangeField.tsx): a button showing the range, a calendar popover. */
-.filters .filter.range { flex-basis: 230px; min-width: 200px; }
+.filters .filter.range { flex-grow: 1.5; min-width: 190px; }
 .range-field { position: relative; }
 .range-input { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 36px; padding: 8px 10px; background: #fafbfc; border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-size: 13.5px; font-weight: 400; text-align: left; white-space: nowrap; }
 .range-input.empty { color: var(--muted); }
