@@ -7,7 +7,6 @@ import {
   formatMoney,
   formatDate,
   formatDateTime,
-  formatDay,
   formatWaiting,
   isLongWait,
 } from '@/lib/labels';
@@ -296,6 +295,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 <th>Amount</th>
                 <th>Status</th>
                 <th>Payment</th>
+                <th>Payment date</th>
                 <th>Requester</th>
                 <th>Cost centre</th>
                 <th>Submitted</th>
@@ -392,16 +392,21 @@ function RequestRow({
             {request.paymentStatus === 'TO_BE_PAID' && request.payUrgent && (
               <span className="status-pill payment-URGENT ml-sm">Urgent</span>
             )}
-            {request.paymentStatus === 'PAID' && request.paidOn && (
-              <div className="hint">{formatDay(request.paidOn)}</div>
-            )}
-            {request.paymentStatus === 'TO_BE_PAID' && request.payOn && (
-              <div className="hint">pay on {formatPayDay(request.payOn.toISOString())}</div>
-            )}
           </>
         ) : (
           <span className="muted">—</span>
         )
+      )}
+      {/* When it was paid; until then, when it's scheduled to be. */}
+      {cell(
+        request.paymentStatus === 'PAID' && request.paidOn ? (
+          formatPayDay(request.paidOn.toISOString())
+        ) : request.paymentStatus === 'TO_BE_PAID' && request.payOn ? (
+          formatPayDay(request.payOn.toISOString())
+        ) : (
+          <span className="muted">—</span>
+        ),
+        'nowrap'
       )}
       {cell(request.requesterName)}
       {cell(request.costCentre?.name ?? <span className="muted">—</span>)}
