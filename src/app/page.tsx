@@ -397,17 +397,14 @@ function RequestRow({
           <span className="muted">—</span>
         )
       )}
-      {/* When it was paid; until then, when it's scheduled to be. */}
-      {cell(
-        request.paymentStatus === 'PAID' && request.paidOn ? (
-          formatPayDay(request.paidOn.toISOString())
-        ) : request.paymentStatus === 'TO_BE_PAID' && request.payOn ? (
-          formatPayDay(request.payOn.toISOString())
-        ) : (
-          <span className="muted">—</span>
-        ),
-        'nowrap'
-      )}
+      {/* When it was paid (green, like the Paid pill); until then, when it's
+          scheduled to be (grey, like Submitted / Updated). Smaller than the
+          Payment pill next to it, which matters more. */}
+      {request.paymentStatus === 'PAID' && request.paidOn
+        ? cell(formatPayDay(request.paidOn.toISOString()), 'nowrap pay-date paid')
+        : request.paymentStatus === 'TO_BE_PAID' && request.payOn
+          ? cell(formatPayDay(request.payOn.toISOString()), 'nowrap pay-date muted')
+          : cell('—', 'nowrap pay-date muted')}
       {cell(request.requesterName)}
       {cell(request.costCentre?.name ?? <span className="muted">—</span>)}
       {cell(formatDate(request.createdAt), 'muted')}
