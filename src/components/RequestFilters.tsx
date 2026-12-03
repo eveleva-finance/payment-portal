@@ -14,6 +14,8 @@ export interface RequestFilterValues {
   amountMax: string;
   from: string; // submitted on/after, YYYY-MM-DD
   to: string; // submitted on/before, YYYY-MM-DD
+  payFrom: string; // payment date on/after (paid, or scheduled while to be paid)
+  payTo: string; // payment date on/before
   noInvoice: string; // '1' or ''
 }
 
@@ -72,6 +74,8 @@ export default function RequestFilters({
       amountMax: '',
       from: '',
       to: '',
+      payFrom: '',
+      payTo: '',
       noInvoice: '',
     });
   }
@@ -157,6 +161,16 @@ export default function RequestFilters({
         <div className="filter">
           <label htmlFor="f-to">Submitted to</label>
           <input id="f-to" type="date" value={values.to} onChange={(e) => set('to')(e.target.value)} />
+        </div>
+      </div>
+      <div className="filter-group">
+        <div className="filter">
+          <label htmlFor="f-pay-from">Payment date from</label>
+          <input id="f-pay-from" type="date" value={values.payFrom} onChange={(e) => set('payFrom')(e.target.value)} />
+        </div>
+        <div className="filter">
+          <label htmlFor="f-pay-to">Payment date to</label>
+          <input id="f-pay-to" type="date" value={values.payTo} onChange={(e) => set('payTo')(e.target.value)} />
         </div>
       </div>
       <label className="filter-check">
