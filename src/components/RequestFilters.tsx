@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AmountInput from './AmountInput';
+import DateRangeField from './DateRangeField';
 
 export interface RequestFilterValues {
   q: string;
@@ -153,25 +154,23 @@ export default function RequestFilters({
           </>
         )}
       </div>
-      <div className="filter-group">
-        <div className="filter">
-          <label htmlFor="f-from">Submitted from</label>
-          <input id="f-from" type="date" value={values.from} onChange={(e) => set('from')(e.target.value)} />
-        </div>
-        <div className="filter">
-          <label htmlFor="f-to">Submitted to</label>
-          <input id="f-to" type="date" value={values.to} onChange={(e) => set('to')(e.target.value)} />
-        </div>
+      <div className="filter range">
+        <label htmlFor="f-submitted">Submitted</label>
+        <DateRangeField
+          id="f-submitted"
+          from={values.from}
+          to={values.to}
+          onChange={(from, to) => setValues((v) => ({ ...v, from, to }))}
+        />
       </div>
-      <div className="filter-group">
-        <div className="filter">
-          <label htmlFor="f-pay-from">Payment date from</label>
-          <input id="f-pay-from" type="date" value={values.payFrom} onChange={(e) => set('payFrom')(e.target.value)} />
-        </div>
-        <div className="filter">
-          <label htmlFor="f-pay-to">Payment date to</label>
-          <input id="f-pay-to" type="date" value={values.payTo} onChange={(e) => set('payTo')(e.target.value)} />
-        </div>
+      <div className="filter range">
+        <label htmlFor="f-payment-date">Payment date</label>
+        <DateRangeField
+          id="f-payment-date"
+          from={values.payFrom}
+          to={values.payTo}
+          onChange={(payFrom, payTo) => setValues((v) => ({ ...v, payFrom, payTo }))}
+        />
       </div>
       <label className="filter-check">
         <input

@@ -295,6 +295,20 @@ td.row-link:first-child > a { color: var(--accent); font-weight: 600; }
 .filters label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 5px; }
 .filters label.filter-check { display: flex; align-items: center; gap: 6px; height: 36px; margin: 0; font-size: 13px; font-weight: 400; color: var(--text); text-transform: none; letter-spacing: 0; }
 .filters .filter-actions { display: flex; gap: 8px; margin-left: auto; }
+/* One field per date range (DateRangeField.tsx): a button showing the range, a calendar popover. */
+.filters .filter.range { flex-basis: 230px; min-width: 200px; }
+.range-field { position: relative; }
+.range-input { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 36px; padding: 8px 10px; background: #fafbfc; border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-size: 13.5px; font-weight: 400; text-align: left; white-space: nowrap; }
+.range-input.empty { color: var(--muted); }
+.range-input svg { flex-shrink: 0; color: var(--muted); }
+.range-input span { overflow: hidden; text-overflow: ellipsis; }
+.range-field:has(.range-clear) .range-input span { margin-right: 22px; } /* room for the × */
+.range-clear { position: absolute; right: 32px; top: 50%; transform: translateY(-50%); background: none; border: none; padding: 0 4px; font-size: 17px; line-height: 1; color: var(--muted); font-weight: 400; }
+.range-clear:hover { color: var(--text); }
+.range-pop { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: 290px; padding: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(20, 23, 28, .14); }
+.cal-day.in-range { background: var(--accent-bg); border-radius: 0; }
+.range-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 12px; }
+.range-link { background: none; border: none; padding: 0; color: var(--accent); font-size: 12px; font-weight: 600; }
 /* Task cards and the "My queue" tab on the Requests page (src/lib/myTasks.ts). */
 .task-cards { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
 .task-card { flex: 0 1 220px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-left: 4px solid #c2410c; border-radius: var(--radius); padding: 12px 14px; color: var(--text); text-decoration: none; }
