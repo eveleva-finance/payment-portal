@@ -1,7 +1,16 @@
 import Link from 'next/link';
-import type { Prisma, RequestStatus } from '@prisma/client';
+import type { PaymentStatus, Prisma, RequestStatus } from '@prisma/client';
 import { prisma } from '@/lib/db';
-import { STATUS_LABELS, formatMoney, formatDate, formatDateTime, formatWaiting, isLongWait } from '@/lib/labels';
+import {
+  STATUS_LABELS,
+  PAYMENT_STATUS_LABELS,
+  formatMoney,
+  formatDate,
+  formatDateTime,
+  formatDay,
+  formatWaiting,
+  isLongWait,
+} from '@/lib/labels';
 import NewRequestModal from '@/components/NewRequestModal';
 import NoInvoiceModal from '@/components/NoInvoiceModal';
 import RequestFilters, { type RequestFilterValues } from '@/components/RequestFilters';
@@ -22,7 +31,8 @@ const ROW_INCLUDE = {
 
 // Status tabs. EXTRACTING lasts only a few seconds after upload, so it
 // has no tab of its own (those requests show under All).
-const TABS: { key: string; label: string; statuses: RequestStatus[] | null }[] = [
+// The payment tabs (To be paid / Paid) narrow Approved by the payment step.
+const TABS: { key: string; label: string; statuses: RequestStatus[] | null; payment?: PaymentStatus }[] = [
   { key: 'all', label: 'All', statuses: null },
   {
     key: 'awaiting-confirmation',
@@ -45,6 +55,8 @@ const TABS: { key: string; label: string; statuses: RequestStatus[] | null }[] =
     statuses: ['CFO_DECISION'],
   },
   { key: 'approved', label: STATUS_LABELS.APPROVED, statuses: ['APPROVED'] },
+  { key: 'to-be-paid', label: PAYMENT_STATUS_LABELS.TO_BE_PAID, statuses: ['APPROVED'], payment: 'TO_BE_PAID' },
+  { key: 'paid', label: PAYMENT_STATUS_LABELS.PAID, statuses: ['APPROVED'], payment: 'PAID' },
   { key: 'rejected', label: STATUS_LABELS.REJECTED, statuses: ['REJECTED'] },
 ];
 
@@ -140,14 +152,19 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const where: Prisma.PaymentRequestWhereInput = inQueue
     ? { AND: [filtered, { id: { in: taskGroup ? taskGroup.requestIds : tasks.requestIds } }] }
     : tab.statuses
-      ? { AND: [filtered, { status: { in: tab.statuses } }] }
+      ? { AND: [filtered, { status: { in: tab.statuses } }, ...(tab.payment ? [{ paymentStatus: tab.payment }] : [])] }
       : filtered;
 
-  const [total, queueCount, byStatus, requesterRows, currencyRows, costCentres] = await Promise.all([
+  const [total, queueCount, byStatus, byPayment, requesterRows, currencyRows, costCentres] = await Promise.all([
     prisma.paymentRequest.count({ where }),
     hasQueue ? prisma.paymentRequest.count({ where: { AND: [filtered, { id: { in: tasks.requestIds } }] } }) : 0,
     prisma.paymentRequest.groupBy({
       by: ['status'],
+      where: filtered,
+      _count: { _all: true },
+    }),
+    prisma.paymentRequest.groupBy({
+      by: ['paymentStatus'],
       where: filtered,
       _count: { _all: true },
     }),
@@ -169,8 +186,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   ]);
   const twoVerifierThresholdUsd = await getConfigValue<number>('vendor_two_verifier_threshold_usd');
 
-  const countFor = (statuses: RequestStatus[] | null) =>
-    byStatus.filter((s) => !statuses || statuses.includes(s.status)).reduce((sum, s) => sum + s._count._all, 0);
+  const countFor = (t: (typeof TABS)[number]) =>
+    t.payment
+      ? (byPayment.find((p) => p.paymentStatus === t.payment)?._count._all ?? 0)
+      : byStatus.filter((s) => !t.statuses || t.statuses.includes(s.status)).reduce((sum, s) => sum + s._count._all, 0);
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const requested = Number.parseInt(params.page ?? '1', 10);
@@ -232,7 +251,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               className={t.key === tab.key ? 'active' : ''}
               aria-current={t.key === tab.key ? 'page' : undefined}
             >
-              {t.label} <span className="count">{countFor(t.statuses)}</span>
+              {t.label} <span className="count">{countFor(t)}</span>
             </Link>
           ))}
         </nav>
@@ -272,6 +291,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 <th>Vendor</th>
                 <th>Amount</th>
                 <th>Status</th>
+                <th>Payment</th>
                 <th>Requester</th>
                 <th>Cost centre</th>
                 <th>Submitted</th>
@@ -359,6 +379,18 @@ function RequestRow({
       )}
       {cell(formatMoney(request.amount?.toString(), request.currency), 'mono')}
       {cell(<span className={`status-pill status-${request.status}`}>{STATUS_LABELS[request.status]}</span>)}
+      {cell(
+        request.paymentStatus ? (
+          <>
+            <span className={`status-pill payment-${request.paymentStatus}`}>
+              {PAYMENT_STATUS_LABELS[request.paymentStatus]}
+            </span>
+            {request.paidOn && <div className="hint">{formatDay(request.paidOn)}</div>}
+          </>
+        ) : (
+          <span className="muted">—</span>
+        )
+      )}
       {cell(request.requesterName)}
       {cell(request.costCentre?.name ?? <span className="muted">—</span>)}
       {cell(formatDate(request.createdAt), 'muted')}

@@ -46,7 +46,9 @@ export async function transition(opts: TransitionOptions) {
 
     const updated = await tx.paymentRequest.update({
       where: { id: opts.requestId },
-      data: { ...opts.data, status: opts.to },
+      // Approval starts the payment step: "To be paid" until a Payment
+      // Officer marks it paid (markPaid below).
+      data: { ...opts.data, status: opts.to, ...(opts.to === 'APPROVED' && { paymentStatus: 'TO_BE_PAID' }) },
     });
 
     const seq = (await tx.requestEvent.count({ where: { requestId: opts.requestId } })) + 1;
@@ -90,5 +92,67 @@ export async function appendEvent(opts: {
         changedFields: opts.changedFields as Prisma.InputJsonValue | undefined,
       },
     });
+  });
+}
+
+export class PaymentError extends Error {
+  constructor(
+    message: string,
+    readonly status: 400 | 409
+  ) {
+    super(message);
+  }
+}
+
+const isoDate = (d: Date) => d.toISOString().slice(0, 10);
+
+// The Payment Officer's "Mark as paid": the only writer of paymentStatus
+// PAID, final (there's no way back, same as an approval), logged in the
+// journal in the same transaction. Not a status change — the request stays
+// APPROVED. `paidOn` is a YYYY-MM-DD date that can't be in the future or
+// before the approval. The server doesn't know the user's time zone, so both
+// bounds allow for any zone (UTC−12 … UTC+14) rather than reject a date that
+// is "today" where the user is.
+export async function markPaid(opts: { requestId: string; paidOn: string; actor: string }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.paidOn) || Number.isNaN(new Date(opts.paidOn).getTime())) {
+    throw new PaymentError('Enter the date the payment was made', 400);
+  }
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT id FROM payment_requests WHERE id = ${opts.requestId} FOR UPDATE`;
+    const current = await tx.paymentRequest.findUnique({ where: { id: opts.requestId } });
+    if (!current) throw new PaymentError('Request not found', 409);
+    if (current.status !== 'APPROVED' || current.paymentStatus !== 'TO_BE_PAID') {
+      throw new PaymentError(
+        current.paymentStatus === 'PAID' ? 'This request is already marked as paid' : 'Only an approved request can be marked as paid',
+        409
+      );
+    }
+    const approval = await tx.requestEvent.findFirst({
+      where: { requestId: opts.requestId, toStatus: 'APPROVED' },
+      orderBy: { seq: 'desc' },
+    });
+    const now = Date.now();
+    if (opts.paidOn > isoDate(new Date(now + 14 * 60 * 60 * 1000))) {
+      throw new PaymentError('The payment date can’t be in the future', 400);
+    }
+    if (approval && opts.paidOn < isoDate(new Date(approval.occurredAt.getTime() - 12 * 60 * 60 * 1000))) {
+      throw new PaymentError(`The payment date can’t be before the approval (${isoDate(approval.occurredAt)})`, 400);
+    }
+
+    const updated = await tx.paymentRequest.update({
+      where: { id: opts.requestId },
+      data: { paymentStatus: 'PAID', paidOn: new Date(opts.paidOn), paidBy: opts.actor },
+    });
+    const seq = (await tx.requestEvent.count({ where: { requestId: opts.requestId } })) + 1;
+    await tx.requestEvent.create({
+      data: {
+        requestId: opts.requestId,
+        seq,
+        eventType: 'paid',
+        actor: opts.actor,
+        comment: `Payment made on ${opts.paidOn}.`,
+      },
+    });
+    return updated;
   });
 }

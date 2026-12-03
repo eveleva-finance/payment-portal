@@ -8,6 +8,7 @@ import {
   isFinancialController,
   canVerifyBeneficiary,
   canActAsCfo,
+  canMarkPaid,
 } from '@/lib/permissions';
 import RequestDetail, {
   type SerializedRequest,
@@ -57,7 +58,9 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     canFcReview: isFinancialController(me),
     canVerify: canVerifyBeneficiary(me, request),
     canCfoDecide: await canActAsCfo(me),
+    canMarkPaid: canMarkPaid(me),
   };
+  const approvedEvent = [...request.events].reverse().find((e) => e.toStatus === 'APPROVED');
 
   const events: SerializedEvent[] = request.events.map((e) => ({
     id: e.id.toString(),
@@ -75,6 +78,10 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     id: request.id,
     number: request.number,
     status: request.status,
+    paymentStatus: request.paymentStatus,
+    paidOn: request.paidOn ? request.paidOn.toISOString().slice(0, 10) : null,
+    paidBy: request.paidBy,
+    approvedAt: approvedEvent ? approvedEvent.occurredAt.toISOString() : null,
     fileName: request.fileName,
     fileBytes: request.fileBytes,
     fileSha256: request.fileSha256,

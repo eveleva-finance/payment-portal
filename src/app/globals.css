@@ -330,6 +330,9 @@ td.nowrap, td button { white-space: nowrap; }
 .status-CFO_DECISION { background: var(--teal-bg); color: var(--teal); }
 .status-APPROVED { background: var(--green-bg); color: var(--green); }
 .status-REJECTED { background: var(--red-bg); color: var(--red); }
+/* The payment step, shown next to the status (PaymentStatus). */
+.payment-TO_BE_PAID { background: #fff4ed; color: #c2410c; }
+.payment-PAID { background: var(--green-bg); color: var(--green); }
 
 .field-row { margin-bottom: 14px; }
 .field-row label {

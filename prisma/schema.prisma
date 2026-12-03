@@ -10,6 +10,15 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// The payment step after approval — shown next to the request's status,
+// never instead of it. TO_BE_PAID is set the moment a request reaches
+// APPROVED (in transition(), statemachine.ts); PAID only by a Payment Officer
+// (markPaid(), same file), and it's final.
+enum PaymentStatus {
+  TO_BE_PAID
+  PAID
+}
+
 enum RequestStatus {
   EXTRACTING            // PDF uploaded, text/fields being parsed
   AWAITING_CONFIRMATION // fields extracted, waiting for requester to review & confirm
@@ -136,6 +145,11 @@ model PaymentRequest {
   requesterName String @default("Demo Requester")
   fcName        String @default("Demo Financial Controller")
   rejectReason  String?
+
+  // Null until the request is approved; see the PaymentStatus enum.
+  paymentStatus PaymentStatus?
+  paidOn        DateTime?      @db.Date // the date the payment was made, as entered by the Payment Officer
+  paidBy        String?
 
   // Phase 2: set when the request is confirmed, from matching the confirmed
   // vendor + bank fields against the beneficiary registry.
@@ -533,6 +547,8 @@ enum UserRole {
   VENDOR_ADMINISTRATOR
   BUDGET_OWNER
   REQUESTER
+  // Marks approved requests as paid (with the payment date) — approves nothing.
+  PAYMENT_OFFICER
 }
 
 model User {
