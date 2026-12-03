@@ -689,11 +689,7 @@ function ReviewPanel({
               title={needsVerification ? 'Verify the beneficiary above before approving' : undefined}
               onClick={() => act('approve')}
             >
-              {busy === 'approve'
-                ? 'Approving…'
-                : request.fcApproveGoesToCfo || !payOn
-                  ? 'Approve'
-                  : `Approve · pay on ${formatPayDay(payOn, false)}`}
+              {busy === 'approve' ? 'Approving…' : 'Approve'}
             </button>
             <button className="warning" disabled={busy !== null} onClick={() => act('return')}>
               {busy === 'return' ? 'Returning…' : 'Return for correction'}
@@ -844,7 +840,6 @@ function CfoDecisionPanel({ request, viewer }: { request: SerializedRequest; vie
       setBusy(null);
     }
   }
-  const payLabel = payOn ? ` · pay on ${formatPayDay(payOn, false)}` : '';
 
   return (
     <section className="panel">
@@ -874,11 +869,11 @@ function CfoDecisionPanel({ request, viewer }: { request: SerializedRequest; vie
           <div className="actions">
             {isRelease ? (
               <button className="success" disabled={busy !== null} onClick={() => act('release')}>
-                {busy === 'release' ? 'Releasing…' : `Release${payLabel}`}
+                {busy === 'release' ? 'Releasing…' : 'Release'}
               </button>
             ) : (
               <button className="success" disabled={busy !== null} onClick={() => act('approve')}>
-                {busy === 'approve' ? 'Approving…' : `Approve${payLabel}`}
+                {busy === 'approve' ? 'Approving…' : 'Approve'}
               </button>
             )}
             <button className="warning" disabled={busy !== null} onClick={() => act('return')}>

@@ -1,7 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { formatPayDay, isWorkingDay, nextPaymentRuns } from '@/lib/paymentDays';
+import {
+  addDays,
+  formatPayDay,
+  holidayName,
+  isWeekend,
+  isWorkingDay,
+  nextPaymentRun,
+  weekdayOf,
+} from '@/lib/paymentDays';
 
 // Today in the approver's own calendar, YYYY-MM-DD.
 export function localToday(): string {
@@ -9,12 +17,13 @@ export function localToday(): string {
 }
 
 export function defaultPayOn(): string {
-  return nextPaymentRuns(localToday(), 1)[0];
+  return nextPaymentRun(localToday());
 }
 
-// Picks when an approved request is paid: the next three payment runs
-// (Tue/Thu) as one-click choices, or any other working day; optionally the
-// "urgent" flag (the CFO's). See src/lib/paymentDays.ts.
+// Picks when an approved request is paid: the next payment run (Tuesday or
+// Friday) in one click, or "Other working day…" with a calendar where
+// weekends and Ukrainian / US public holidays are marked and can't be
+// chosen; optionally the "urgent" flag (the CFO's). See src/lib/paymentDays.ts.
 export default function PaymentDatePicker({
   id,
   value,
@@ -29,57 +38,148 @@ export default function PaymentDatePicker({
   onUrgent?: (urgent: boolean) => void;
 }) {
   const today = localToday();
-  const runs = nextPaymentRuns(today, 3);
-  const [other, setOther] = useState(!runs.includes(value));
+  const run = nextPaymentRun(today);
+  const [other, setOther] = useState(value !== run);
 
   return (
     <div className="field-row">
-      <label htmlFor={`${id}-other`}>Payment date</label>
-      <div className="pay-days" role="group" aria-label="Payment date">
-        {runs.map((day) => (
-          <button
-            key={day}
-            type="button"
-            className={!other && day === value ? 'pay-day selected' : 'pay-day'}
-            aria-pressed={!other && day === value}
-            onClick={() => {
-              setOther(false);
-              onChange(day);
-            }}
-          >
-            {formatPayDay(day, false)}
-          </button>
-        ))}
+      <label id={`${id}-label`}>Payment date</label>
+      <div className="pay-days" role="group" aria-labelledby={`${id}-label`}>
+        <button
+          type="button"
+          className={!other ? 'pay-day selected' : 'pay-day'}
+          aria-pressed={!other}
+          onClick={() => {
+            setOther(false);
+            onChange(run);
+          }}
+        >
+          {formatPayDay(run, false)}
+          <span className="pay-day-note"> · next payment run</span>
+        </button>
         <button
           type="button"
           className={other ? 'pay-day selected' : 'pay-day'}
           aria-pressed={other}
           onClick={() => {
-            if (!other) onChange(''); // nothing chosen until a date is picked below
+            if (!other) onChange(''); // nothing chosen until a day is picked in the calendar
             setOther(true);
           }}
         >
           Other working day…
         </button>
       </div>
-      {other && (
-        <input
-          id={`${id}-other`}
-          type="date"
-          className="pay-other"
-          min={today}
-          value={runs.includes(value) ? '' : value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      )}
-      {other && value && !isWorkingDay(value) && <div className="field-error">Pick a working day (Mon–Fri)</div>}
-      <p className="hint">Payment runs are on Tuesdays and Thursdays.</p>
+      {other && <WorkingDayCalendar value={value} min={today} onChange={onChange} />}
+      <p className="hint">
+        {other && value ? (
+          <>
+            Selected: <strong>{formatPayDay(value)}</strong>.{' '}
+          </>
+        ) : null}
+        Payment runs are on Tuesdays and Fridays.
+      </p>
       {onUrgent && (
         <label className="checkbox-row">
           <input type="checkbox" checked={!!urgent} onChange={(e) => onUrgent(e.target.checked)} />
           Urgent — needs more attention
         </label>
       )}
+    </div>
+  );
+}
+
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+// A month grid (Mon–Sun) where only working days from `min` on can be
+// picked; weekends are greyed out and public holidays marked, with their
+// name as a tooltip.
+function WorkingDayCalendar({ value, min, onChange }: { value: string; min: string; onChange: (iso: string) => void }) {
+  const [month, setMonth] = useState((value || min).slice(0, 7)); // YYYY-MM
+  const [y, m] = month.split('-').map(Number);
+  const first = `${month}-01`;
+  const lead = (weekdayOf(first) + 6) % 7; // days before the 1st, weeks starting Monday
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const shift = (n: number) => setMonth(new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7));
+
+  return (
+    <div className="cal">
+      <div className="cal-head">
+        <button
+          type="button"
+          className="cal-nav"
+          aria-label="Previous month"
+          disabled={month <= min.slice(0, 7)}
+          onClick={() => shift(-1)}
+        >
+          ‹
+        </button>
+        <span>
+          {MONTHS[m - 1]} {y}
+        </span>
+        <button type="button" className="cal-nav" aria-label="Next month" onClick={() => shift(1)}>
+          ›
+        </button>
+      </div>
+      <div className="cal-grid">
+        {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => (
+          <span key={d} className="cal-dow">
+            {d}
+          </span>
+        ))}
+        {Array.from({ length: lead }, (_, i) => (
+          <span key={`lead-${i}`} />
+        ))}
+        {Array.from({ length: daysInMonth }, (_, i) => {
+          const day = addDays(first, i);
+          const holiday = holidayName(day);
+          const weekend = isWeekend(day);
+          const past = day < min;
+          const cls = [
+            'cal-day',
+            weekend && 'weekend',
+            holiday && 'holiday',
+            day === value && 'selected',
+            day === min && 'today',
+          ]
+            .filter(Boolean)
+            .join(' ');
+          return (
+            <button
+              key={day}
+              type="button"
+              className={cls}
+              disabled={past || !isWorkingDay(day)}
+              title={holiday ?? (weekend ? 'Weekend' : undefined)}
+              aria-label={`${formatPayDay(day)}${holiday ? ` — ${holiday}` : weekend ? ' — weekend' : ''}`}
+              aria-pressed={day === value}
+              onClick={() => onChange(day)}
+            >
+              {i + 1}
+            </button>
+          );
+        })}
+      </div>
+      <div className="cal-legend">
+        <span>
+          <i className="swatch weekend" /> Weekend
+        </span>
+        <span>
+          <i className="swatch holiday" /> Public holiday (UA / US) — hover for the name
+        </span>
+      </div>
     </div>
   );
 }
