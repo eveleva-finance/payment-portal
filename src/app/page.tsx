@@ -7,6 +7,7 @@ import {
   formatMoney,
   formatDate,
   formatDateTime,
+  formatDay,
   formatWaiting,
   isLongWait,
 } from '@/lib/labels';
@@ -17,7 +18,6 @@ import { getConfigValue } from '@/lib/routingConfig';
 import { isBeneficiaryVerified } from '@/lib/roles';
 import { requireUser } from '@/lib/auth';
 import { getMyTasks, type MyTasks } from '@/lib/myTasks';
-import { formatPayDay } from '@/lib/paymentDays';
 
 export const dynamic = 'force-dynamic';
 
@@ -397,13 +397,12 @@ function RequestRow({
           <span className="muted">—</span>
         )
       )}
-      {/* When it was paid (green, like the Paid pill); until then, when it's
-          scheduled to be (grey, like Submitted / Updated). Smaller than the
-          Payment pill next to it, which matters more. */}
+      {/* When it was paid (in a green pill, like Paid / Approved); until then,
+          when it's scheduled to be (small grey text, like Submitted / Updated). */}
       {request.paymentStatus === 'PAID' && request.paidOn
-        ? cell(formatPayDay(request.paidOn.toISOString()), 'nowrap pay-date paid')
+        ? cell(<span className="status-pill payment-PAID">{formatDay(request.paidOn)}</span>, 'nowrap')
         : request.paymentStatus === 'TO_BE_PAID' && request.payOn
-          ? cell(formatPayDay(request.payOn.toISOString()), 'nowrap pay-date muted')
+          ? cell(formatDay(request.payOn), 'nowrap pay-date muted')
           : cell('—', 'nowrap pay-date muted')}
       {cell(request.requesterName)}
       {cell(request.costCentre?.name ?? <span className="muted">—</span>)}
