@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/db';
 import { getConfigValue } from '@/lib/routingConfig';
+import { evaluateCfoTrigger } from '@/lib/cfoTrigger';
 import { requireUser } from '@/lib/auth';
 import {
   isRequesterOf,
@@ -82,6 +83,25 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     paidOn: request.paidOn ? request.paidOn.toISOString().slice(0, 10) : null,
     paidBy: request.paidBy,
     approvedAt: approvedEvent ? approvedEvent.occurredAt.toISOString() : null,
+    payOn: request.payOn ? request.payOn.toISOString().slice(0, 10) : null,
+    payUrgent: request.payUrgent,
+    payScheduledBy: request.payScheduledBy,
+    // Whether the FC's Approve passes it on to the CFO (who then schedules
+    // the payment) or approves it outright — the same check review/route.ts
+    // makes, so the FC is only asked for a payment date when it's theirs.
+    fcApproveGoesToCfo:
+      request.status === 'FC_REVIEW' &&
+      !!(
+        await evaluateCfoTrigger({
+          costCentreName: request.costCentre?.name ?? null,
+          beneficiaryStatus: request.beneficiaryStatus,
+          amount: request.amount?.toString() ?? null,
+          mandateState: request.mandateState,
+          mandateVariancePct: request.mandateVariancePct ? Number(request.mandateVariancePct) : null,
+          noInvoice: request.noInvoice,
+          ownerUnmapped: request.ownerUnmapped,
+        })
+      ).mode,
     fileName: request.fileName,
     fileBytes: request.fileBytes,
     fileSha256: request.fileSha256,

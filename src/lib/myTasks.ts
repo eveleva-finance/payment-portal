@@ -27,6 +27,7 @@ export interface TaskGroup {
   label: [one: string, many: string]; // card title, e.g. ['CFO decision', 'CFO decisions']
   requestIds: string[];
   oldest: Date; // waiting since — the longest-waiting request in the group
+  urgent: number; // how many are marked urgent (to be paid only)
 }
 
 export interface MyTasks {
@@ -36,10 +37,14 @@ export interface MyTasks {
   oldestMandate: Date | null;
 }
 
-const TASK_SELECT = { id: true, updatedAt: true } as const;
+const TASK_SELECT = { id: true, updatedAt: true, payUrgent: true } as const;
 
 export async function getMyTasks(user: CurrentUser): Promise<MyTasks> {
-  const groups: { key: string; label: [string, string]; requests: { id: string; updatedAt: Date }[] }[] = [];
+  const groups: {
+    key: string;
+    label: [string, string];
+    requests: { id: string; updatedAt: Date; payUrgent: boolean }[];
+  }[] = [];
 
   // Everyone can raise requests: their own drafts, and ones sent back to them.
   groups.push({
@@ -97,7 +102,7 @@ export async function getMyTasks(user: CurrentUser): Promise<MyTasks> {
     groups.push({
       key: 'verify',
       label: ['Bank details to verify', 'Bank details to verify'],
-      requests: toVerify.map((r) => ({ id: r.id, updatedAt: r.updatedAt })),
+      requests: toVerify.map((r) => ({ id: r.id, updatedAt: r.updatedAt, payUrgent: r.payUrgent })),
     });
   }
 
@@ -138,6 +143,7 @@ export async function getMyTasks(user: CurrentUser): Promise<MyTasks> {
       label: g.label,
       requestIds: g.requests.map((r) => r.id),
       oldest: new Date(Math.min(...g.requests.map((r) => r.updatedAt.getTime()))),
+      urgent: g.requests.filter((r) => r.payUrgent).length,
     }));
   const requestIds = [...new Set(nonEmpty.flatMap((g) => g.requestIds))];
   return { groups: nonEmpty, requestIds, mandatesToSignOff, oldestMandate };
