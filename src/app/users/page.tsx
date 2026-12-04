@@ -10,6 +10,7 @@ import UserCancelInviteAction from '@/components/UserCancelInviteAction';
 import { mailerStatus } from '@/lib/mailer';
 import { prisma } from '@/lib/db';
 import { SUGGESTED_COST_CENTRES } from '@/lib/costCentres';
+import { sameName } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,20 +25,20 @@ export default async function UsersPage() {
     users.filter((u) => u.role === 'BUDGET_OWNER' && u.active).map((u) => u.name.toLowerCase())
   );
   const departmentsOf = (name: string) =>
-    costCentres.filter((cc) => cc.ownerName.toLowerCase() === name.toLowerCase()).map((cc) => cc.name);
+    costCentres.filter((cc) => sameName(cc.ownerName, name)).map((cc) => cc.name);
   // The invite form's cost centre suggestions: the existing ones plus a few
   // common department names that don't exist yet (picking one creates it).
   const inviteCostCentres = [
-    ...costCentres.map((cc) => ({ name: cc.name, ownerName: cc.ownerName })),
+    ...costCentres.map((cc) => ({ name: cc.name, ownerName: cc.ownerName, exists: true })),
     ...SUGGESTED_COST_CENTRES.filter((n) => !costCentres.some((cc) => cc.name.toLowerCase() === n.toLowerCase())).map(
-      (name) => ({ name, ownerName: null })
+      (name) => ({ name, ownerName: null, exists: false })
     ),
   ];
   const departments = costCentres.map((cc) => ({
     id: cc.id,
     name: cc.name,
     ownerName: cc.ownerName,
-    ownerHasAccount: budgetOwnerNames.has(cc.ownerName.toLowerCase()),
+    ownerHasAccount: !!cc.ownerName && budgetOwnerNames.has(cc.ownerName.toLowerCase()),
   }));
 
   return (

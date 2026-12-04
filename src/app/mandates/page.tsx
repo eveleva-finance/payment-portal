@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/db';
 import { listMandates } from '@/lib/mandateMatch';
-import { formatMoney, formatDate, formatDateTime } from '@/lib/labels';
+import { formatMoney, formatDate, formatDateTime, ownerOf } from '@/lib/labels';
 import MandateCreateModal from '@/components/MandateCreateModal';
 import MandateStatusAction from '@/components/MandateStatusAction';
 import { requireUser } from '@/lib/auth';
@@ -65,7 +65,7 @@ export default async function MandatesPage() {
           <h2>All mandates</h2>
           {ownCostCentres.length ? (
             <MandateCreateModal
-              costCentres={ownCostCentres.map((cc) => ({ id: cc.id, name: cc.name, ownerName: cc.ownerName }))}
+              costCentres={ownCostCentres.map((cc) => ({ id: cc.id, name: cc.name, ownerName: ownerOf(cc) }))}
               vendors={vendors}
             />
           ) : (

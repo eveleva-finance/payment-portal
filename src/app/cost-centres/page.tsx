@@ -61,11 +61,22 @@ export default async function CostCentresPage() {
                 <tr key={cc.id}>
                   <td>{cc.name}</td>
                   <td>
-                    {cc.ownerName}
-                    {!ownerNames.has(cc.ownerName.toLowerCase()) && (
-                      <div className="hint" style={{ color: 'var(--amber)' }}>
-                        No active Budget Owner account with this name — requests go to the CFO
-                      </div>
+                    {cc.ownerName ? (
+                      <>
+                        {cc.ownerName}
+                        {!ownerNames.has(cc.ownerName.toLowerCase()) && (
+                          <div className="hint" style={{ color: 'var(--amber)' }}>
+                            No active Budget Owner account with this name — requests go to the CFO
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <span className="muted">No budget owner</span>
+                        <div className="hint" style={{ color: 'var(--amber)' }}>
+                          Requests go to the CFO until an owner is set
+                        </div>
+                      </>
                     )}
                   </td>
                   <td>

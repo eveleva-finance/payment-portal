@@ -14,6 +14,7 @@ import { normalizeVendorKey } from './beneficiary';
 import type { CurrentUser } from './auth';
 import { getConfigValue } from './routingConfig';
 import { ownerApprovalRight, canActAsCfo } from './permissions';
+import { ownerOf } from './labels';
 
 const PERIODICITIES: MandatePeriodicity[] = ['MONTHLY', 'QUARTERLY', 'SEMIANNUAL', 'ANNUAL'];
 
@@ -99,7 +100,7 @@ export async function createMandate(user: CurrentUser, input: CreateMandateInput
 
   if (!(await ownerApprovalRight(user, costCentre)).allowed) {
     throw new MandateInputError(
-      `Only ${costCentre.ownerName}, the budget owner for ${costCentre.name} (or an active delegate), may create this mandate`
+      `Only the budget owner for ${costCentre.name} (${ownerOf(costCentre)}) or an active delegate may create this mandate`
     );
   }
 

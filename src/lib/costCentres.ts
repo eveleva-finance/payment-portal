@@ -43,6 +43,24 @@ export async function setCostCentreOwner(user: CurrentUser, costCentreId: string
   return prisma.costCentre.update({ where: { id: costCentreId }, data: { ownerName: owner.name } });
 }
 
+// Takes a department's budget owner away without naming a new one. Its
+// requests then skip owner approval and need the CFO (§5's "no budget owner
+// mapped" path, decided at confirmation) until "Change owner" gives it one.
+// Refused while requests wait at Owner Approval — nobody could act on them.
+export async function removeCostCentreOwner(user: CurrentUser, costCentreId: string): Promise<CostCentre> {
+  if (!canManageCostCentres(user)) throw new CostCentreInputError(MANAGE_DENIED);
+  const costCentre = await prisma.costCentre.findUnique({ where: { id: costCentreId } });
+  if (!costCentre) throw new CostCentreInputError('Cost centre not found');
+  if (!costCentre.ownerName) throw new CostCentreInputError(`${costCentre.name} has no budget owner`);
+  const waiting = await prisma.paymentRequest.count({ where: { costCentreId, status: 'OWNER_APPROVAL' } });
+  if (waiting) {
+    throw new CostCentreInputError(
+      `${waiting} ${waiting === 1 ? 'request is' : 'requests are'} waiting for ${costCentre.ownerName}'s approval — give ${costCentre.name} to another budget owner with "Change owner" instead`
+    );
+  }
+  return prisma.costCentre.update({ where: { id: costCentreId }, data: { ownerName: null } });
+}
+
 export async function createCostCentre(user: CurrentUser, name: string, ownerUserId: string): Promise<CostCentre> {
   if (!canManageCostCentres(user)) {
     throw new CostCentreInputError(MANAGE_DENIED);

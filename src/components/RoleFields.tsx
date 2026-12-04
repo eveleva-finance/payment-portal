@@ -6,7 +6,7 @@ import { USER_ROLES, ROLE_LABELS, ROLE_DESCRIPTIONS } from '@/lib/userRoles';
 export interface InviteDepartment {
   id: string;
   name: string;
-  ownerName: string;
+  ownerName: string | null;
   ownerHasAccount: boolean;
 }
 
@@ -57,8 +57,14 @@ export default function RoleFields({
               {d.name}
               <span className="muted">
                 {' '}
-                — now {d.ownerName}
-                {d.ownerHasAccount ? '' : ' (no account)'}
+                {d.ownerName ? (
+                  <>
+                    — now {d.ownerName}
+                    {d.ownerHasAccount ? '' : ' (no account)'}
+                  </>
+                ) : (
+                  '— no owner now'
+                )}
               </span>
             </label>
           ))}

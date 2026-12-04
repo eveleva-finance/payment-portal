@@ -6,11 +6,12 @@ import type { UserRole } from '@prisma/client';
 import LoginLinkBox, { type LoginLinkInfo } from './LoginLinkBox';
 import RoleFields from './RoleFields';
 
-// A cost centre the invite form suggests; ownerName is null for a suggested
-// name that doesn't exist yet (inviting creates it).
+// A cost centre the invite form suggests: an existing one (its owner, or
+// null if it has none) or a suggested name that inviting would create.
 export interface InviteCostCentre {
   name: string;
   ownerName: string | null;
+  exists: boolean;
 }
 
 export default function UserInviteForm({
@@ -128,7 +129,8 @@ function CostCentreNote({ costCentres, value }: { costCentres: InviteCostCentre[
   const name = value.trim();
   if (!name) return null;
   const match = costCentres.find((cc) => cc.name.toLowerCase() === name.toLowerCase());
-  if (!match?.ownerName) return <p className="hint">A new cost centre &ldquo;{match?.name ?? name}&rdquo; will be created.</p>;
+  if (!match?.exists) return <p className="hint">A new cost centre &ldquo;{match?.name ?? name}&rdquo; will be created.</p>;
+  if (!match.ownerName) return <p className="hint">This person becomes {match.name}&rsquo;s budget owner.</p>;
   return (
     <p className="hint">
       {match.name}&rsquo;s requests will go to this person instead of {match.ownerName}.
