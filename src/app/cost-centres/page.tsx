@@ -59,7 +59,7 @@ export default async function CostCentresPage() {
                 <th>Budget owner</th>
                 <th>Status</th>
                 <th>Added</th>
-                {canManage && <th></th>}
+                {canManage && <th>Change or remove owner</th>}
               </tr>
             </thead>
             <tbody>
