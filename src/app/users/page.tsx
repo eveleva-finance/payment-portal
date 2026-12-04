@@ -12,6 +12,8 @@ import { prisma } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
+const SUGGESTED_COST_CENTRES = ['HR', 'IT', 'Legal', 'Marketing', 'Finance', 'Admin'];
+
 export default async function UsersPage() {
   const me = await requireRole('SUPER_ADMIN');
   const [users, costCentres] = await Promise.all([
@@ -24,6 +26,14 @@ export default async function UsersPage() {
   );
   const departmentsOf = (name: string) =>
     costCentres.filter((cc) => cc.ownerName.toLowerCase() === name.toLowerCase()).map((cc) => cc.name);
+  // The invite form's cost centre suggestions: the existing ones plus a few
+  // common department names that don't exist yet (picking one creates it).
+  const inviteCostCentres = [
+    ...costCentres.map((cc) => ({ name: cc.name, ownerName: cc.ownerName })),
+    ...SUGGESTED_COST_CENTRES.filter((n) => !costCentres.some((cc) => cc.name.toLowerCase() === n.toLowerCase())).map(
+      (name) => ({ name, ownerName: null })
+    ),
+  ];
   const departments = costCentres.map((cc) => ({
     id: cc.id,
     name: cc.name,
@@ -45,7 +55,7 @@ export default async function UsersPage() {
       <section className="panel sticky-list">
         <div className="panel-head">
           <h2>All users</h2>
-          <UserInviteModal departments={departments} />
+          <UserInviteModal costCentres={inviteCostCentres} />
         </div>
         {users.length === 0 ? (
           <div className="empty-state">No users yet — invite one.</div>

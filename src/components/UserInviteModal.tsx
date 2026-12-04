@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import Modal from './Modal';
 import UserInviteForm from './UserInviteForm';
-import type { InviteDepartment } from './RoleFields';
+import type { InviteCostCentre } from './UserInviteForm';
 
-export default function UserInviteModal({ departments }: { departments: InviteDepartment[] }) {
+export default function UserInviteModal({ costCentres }: { costCentres: InviteCostCentre[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -13,7 +13,7 @@ export default function UserInviteModal({ departments }: { departments: InviteDe
         + Invite user
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="Invite a user">
-        {open && <UserInviteForm departments={departments} onSuccess={() => setOpen(false)} />}
+        {open && <UserInviteForm costCentres={costCentres} onSuccess={() => setOpen(false)} />}
       </Modal>
     </>
   );

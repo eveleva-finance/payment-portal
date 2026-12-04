@@ -4,20 +4,27 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { UserRole } from '@prisma/client';
 import LoginLinkBox, { type LoginLinkInfo } from './LoginLinkBox';
-import RoleFields, { type InviteDepartment } from './RoleFields';
+import RoleFields from './RoleFields';
+
+// A cost centre the invite form suggests; ownerName is null for a suggested
+// name that doesn't exist yet (inviting creates it).
+export interface InviteCostCentre {
+  name: string;
+  ownerName: string | null;
+}
 
 export default function UserInviteForm({
-  departments,
+  costCentres,
   onSuccess,
 }: {
-  departments: InviteDepartment[];
+  costCentres: InviteCostCentre[];
   onSuccess?: () => void;
 }) {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<UserRole>('REQUESTER');
-  const [costCentreIds, setCostCentreIds] = useState<string[]>([]);
+  const [costCentre, setCostCentre] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState<LoginLinkInfo | null>(null);
@@ -30,14 +37,14 @@ export default function UserInviteForm({
       const res = await fetch('/api/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, name, role, costCentreIds: role === 'BUDGET_OWNER' ? costCentreIds : [] }),
+        body: JSON.stringify({ email, name, role, costCentreName: role === 'BUDGET_OWNER' ? costCentre : '' }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to invite this user');
       setEmail('');
       setName('');
       setRole('REQUESTER');
-      setCostCentreIds([]);
+      setCostCentre('');
       setLink({ loginUrl: data.loginUrl, purpose: data.purpose, emailed: data.emailed, emailError: data.emailError });
       router.refresh();
     } catch (err) {
@@ -84,19 +91,47 @@ export default function UserInviteForm({
           <input id="ui-name" type="text" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
       </div>
-      <RoleFields
-        idPrefix="ui"
-        role={role}
-        onRole={setRole}
-        departments={departments}
-        costCentreIds={costCentreIds}
-        onCostCentreIds={setCostCentreIds}
-      />
+      <RoleFields idPrefix="ui" role={role} onRole={setRole} />
+      {role === 'BUDGET_OWNER' && (
+        <div className="field-row">
+          <label htmlFor="ui-cost-centre">Cost centre</label>
+          <input
+            id="ui-cost-centre"
+            type="text"
+            list="ui-cost-centre-options"
+            value={costCentre}
+            onChange={(e) => setCostCentre(e.target.value)}
+            placeholder="Choose from the list or type a new one"
+            autoComplete="off"
+            maxLength={80}
+          />
+          <datalist id="ui-cost-centre-options">
+            {costCentres.map((cc) => (
+              <option key={cc.name} value={cc.name} />
+            ))}
+          </datalist>
+          <CostCentreNote costCentres={costCentres} value={costCentre} />
+        </div>
+      )}
       <div className="actions">
         <button type="submit" className="primary" disabled={busy}>
           {busy ? 'Inviting…' : 'Invite user'}
         </button>
       </div>
     </form>
+  );
+}
+
+// What inviting will do to the cost centre: create it, or hand it over from
+// its current owner (same as "Change owner" at Cost Centres).
+function CostCentreNote({ costCentres, value }: { costCentres: InviteCostCentre[]; value: string }) {
+  const name = value.trim();
+  if (!name) return null;
+  const match = costCentres.find((cc) => cc.name.toLowerCase() === name.toLowerCase());
+  if (!match?.ownerName) return <p className="hint">A new cost centre &ldquo;{match?.name ?? name}&rdquo; will be created.</p>;
+  return (
+    <p className="hint">
+      {match.name}&rsquo;s requests will go to this person instead of {match.ownerName}.
+    </p>
   );
 }

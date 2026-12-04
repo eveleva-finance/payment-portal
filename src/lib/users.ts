@@ -42,7 +42,7 @@ export async function inviteUser(
   role: string,
   invitedByName: string,
   origin: string,
-  costCentreIds: string[] = []
+  costCentreNameRaw = ''
 ): Promise<{ user: User } & LoginLinkResult> {
   const email = emailRaw.trim().toLowerCase();
   const name = nameRaw.trim();
@@ -59,19 +59,26 @@ export async function inviteUser(
   const sameName = await prisma.user.findFirst({ where: { name: { equals: name, mode: 'insensitive' } } });
   if (sameName) throw new UserInputError(`A user named "${sameName.name}" already exists — use a distinguishable name`);
 
-  // A Budget Owner can be handed their departments right away; this
-  // replaces whoever owned them before (same as "Change owner" on
-  // /cost-centres).
-  const ids = [...new Set(costCentreIds)];
-  if (ids.length && role !== 'BUDGET_OWNER') throw new UserInputError('Only a Budget Owner can own departments');
-  const departments = ids.length ? await prisma.costCentre.findMany({ where: { id: { in: ids }, active: true } }) : [];
-  if (departments.length !== ids.length) throw new UserInputError('Select valid, active departments');
+  // A Budget Owner is invited for one cost centre: an existing one is
+  // handed over from whoever owned it (same as "Change owner" on
+  // /cost-centres); a new name creates it. More can be given at Cost Centres.
+  const costCentreName = costCentreNameRaw.trim();
+  if (role === 'BUDGET_OWNER' && !costCentreName) throw new UserInputError('Choose or type the cost centre they own');
+  if (costCentreName && role !== 'BUDGET_OWNER') throw new UserInputError('Only a Budget Owner can own a cost centre');
+  if (costCentreName.length > 80) throw new UserInputError('The cost centre name is too long (80 characters max)');
+  const costCentre = costCentreName
+    ? await prisma.costCentre.findFirst({ where: { name: { equals: costCentreName, mode: 'insensitive' } } })
+    : null;
+  if (costCentre && !costCentre.active) {
+    throw new UserInputError(`The cost centre "${costCentre.name}" is deactivated`);
+  }
 
   const user = await prisma.$transaction(async (tx) => {
     const created = await tx.user.create({
       data: { email, name, role: role as UserRole, active: true, invitedBy: invitedByName },
     });
-    if (ids.length) await tx.costCentre.updateMany({ where: { id: { in: ids } }, data: { ownerName: name } });
+    if (costCentre) await tx.costCentre.update({ where: { id: costCentre.id }, data: { ownerName: name } });
+    else if (costCentreName) await tx.costCentre.create({ data: { name: costCentreName, ownerName: name } });
     return created;
   });
 

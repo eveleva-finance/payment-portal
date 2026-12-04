@@ -11,8 +11,8 @@ export interface InviteDepartment {
 }
 
 // The role dropdown with what the chosen role can do right under it, plus
-// — for a Budget Owner — the departments to hand them. Shared by the
-// invite form and "Edit role".
+// — for a Budget Owner, in "Edit role" — the departments to hand them. The
+// invite form passes no departments and asks for one cost centre itself.
 export default function RoleFields({
   idPrefix,
   role,
@@ -24,9 +24,9 @@ export default function RoleFields({
   idPrefix: string;
   role: UserRole;
   onRole: (role: UserRole) => void;
-  departments: InviteDepartment[];
-  costCentreIds: string[];
-  onCostCentreIds: (ids: string[]) => void;
+  departments?: InviteDepartment[];
+  costCentreIds?: string[];
+  onCostCentreIds?: (ids: string[]) => void;
 }) {
   return (
     <>
@@ -41,7 +41,7 @@ export default function RoleFields({
         </select>
         <p className="hint">{ROLE_DESCRIPTIONS[role]}</p>
       </div>
-      {role === 'BUDGET_OWNER' && (
+      {role === 'BUDGET_OWNER' && departments && costCentreIds && onCostCentreIds && (
         <div className="field-row">
           <label>Departments they own — they approve these departments&apos; requests</label>
           {departments.length === 0 && <p className="hint">No departments yet — add them at Cost Centres.</p>}
