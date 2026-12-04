@@ -143,7 +143,8 @@ function filterWhere(f: RequestFilterValues): Prisma.PaymentRequestWhereInput {
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
-  const tasks = await getMyTasks(await requireUser());
+  const me = await requireUser();
+  const tasks = await getMyTasks(me);
   const filters: RequestFilterValues = {
     q: params.q ?? '',
     requester: params.requester ?? '',
@@ -239,9 +240,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   return (
     <>
       <h1>Payment Requests</h1>
-      <p className="lead">
-        Upload a PDF invoice → fields fill in automatically → review and confirm → it goes for approval.
-      </p>
+      {/* The CFO and CEO approve requests but don't raise them, so the how-to line is left out for them. */}
+      {me.role !== 'CFO' && me.role !== 'CEO' && (
+        <p className="lead">
+          Upload a PDF invoice → fields fill in automatically → review and confirm → it goes for approval.
+        </p>
+      )}
 
       <TaskCards tasks={tasks} selected={taskGroup?.key} now={now} />
 
