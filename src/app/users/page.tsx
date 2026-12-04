@@ -9,10 +9,9 @@ import UserEditRoleAction from '@/components/UserEditRoleAction';
 import UserCancelInviteAction from '@/components/UserCancelInviteAction';
 import { mailerStatus } from '@/lib/mailer';
 import { prisma } from '@/lib/db';
+import { SUGGESTED_COST_CENTRES } from '@/lib/costCentres';
 
 export const dynamic = 'force-dynamic';
-
-const SUGGESTED_COST_CENTRES = ['HR', 'IT', 'Legal', 'Marketing', 'Finance', 'Admin', 'Recruiting', 'Education'];
 
 export default async function UsersPage() {
   const me = await requireRole('SUPER_ADMIN');

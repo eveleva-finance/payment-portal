@@ -13,6 +13,10 @@ export function listCostCentres(): Promise<CostCentre[]> {
 
 export class CostCentreInputError extends Error {}
 
+// Common department names offered as suggestions (in "Add a department" and
+// when inviting a Budget Owner) before they exist; any other name can be typed.
+export const SUGGESTED_COST_CENTRES = ['HR', 'IT', 'Legal', 'Marketing', 'Finance', 'Admin', 'Recruiting', 'Education'];
+
 const MANAGE_DENIED = 'Only the Financial Controller, the CFO, the CEO or a Super Admin may manage cost centres';
 
 // The owner is picked from Budget Owner accounts only — which also keeps
