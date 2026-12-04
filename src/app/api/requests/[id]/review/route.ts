@@ -12,6 +12,7 @@ import { getCurrentUser } from '@/lib/auth';
 import { isFinancialController, findCostCentreOwner } from '@/lib/permissions';
 import { formatPayDay, payOnError } from '@/lib/paymentDays';
 import type { RequestStatus } from '@prisma/client';
+import { ownerOf } from '@/lib/labels';
 
 type Action = 'approve' | 'reject' | 'return' | 'recode';
 
@@ -102,7 +103,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   // exception: a mandate draw's coding comes from the mandate, so
   // re-coding one is barred at the desk. If a draw is genuinely mis-coded,
   // the mandate is wrong and the fix is to supersede it."
-  let newCostCentre: { id: string; name: string; ownerName: string } | null = null;
+  let newCostCentre: { id: string; name: string; ownerName: string | null } | null = null;
   if (action === 'recode') {
     if (current.mandateState === 'MATCHED') {
       return NextResponse.json(
@@ -172,7 +173,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         data = { payOn: new Date(payOn), payUrgent: false, payScheduledBy: actor };
       }
     } else if (action === 'recode') {
-      const label = (cc: { name: string; ownerName: string } | null) => (cc ? `${cc.name} (${cc.ownerName})` : null);
+      const label = (cc: { name: string; ownerName: string | null } | null) => (cc ? `${cc.name} (${ownerOf(cc)})` : null);
       target = 'OWNER_APPROVAL';
       data = { costCentreId: newCostCentre!.id, ownerUnmapped: false };
       changedFields = { costCentre: { from: label(current.costCentre), to: label(newCostCentre) } };

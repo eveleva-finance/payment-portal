@@ -6,6 +6,7 @@ import { transition, TransitionError } from '@/lib/statemachine';
 import { getCurrentUser } from '@/lib/auth';
 import { ownerApprovalRight } from '@/lib/permissions';
 import type { RequestStatus } from '@prisma/client';
+import { ownerOf } from '@/lib/labels';
 
 type Action = 'approve' | 'reject' | 'return';
 
@@ -61,7 +62,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!right.allowed) {
     return NextResponse.json(
       {
-        error: `Only ${current.costCentre.ownerName}, the budget owner for ${current.costCentre.name} (or an active delegate), may act on this request`,
+        error: `Only the budget owner for ${current.costCentre.name} (${ownerOf(current.costCentre)}) or an active delegate may act on this request`,
       },
       { status: 403 }
     );

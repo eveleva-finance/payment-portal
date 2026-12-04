@@ -9,6 +9,7 @@ import { validateConfirmFields } from '@/lib/confirmValidation';
 import { getConfigValue } from '@/lib/routingConfig';
 import { getCurrentUser } from '@/lib/auth';
 import { isRequesterOf, findCostCentreOwner } from '@/lib/permissions';
+import { ownerOf } from '@/lib/labels';
 
 const EDITABLE_TEXT_FIELDS = [
   'vendorName',
@@ -112,7 +113,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   // §5: every request is coded to a cost centre — it decides who approves.
   const nextCostCentreId = data.costCentreId as string;
   if (nextCostCentreId !== current.costCentreId) {
-    const label = (cc: { name: string; ownerName: string } | null) => (cc ? `${cc.name} (${cc.ownerName})` : null);
+    const label = (cc: { name: string; ownerName: string | null } | null) => (cc ? `${cc.name} (${ownerOf(cc)})` : null);
     const [prevCostCentre, nextCostCentre] = await Promise.all([
       current.costCentreId ? prisma.costCentre.findUnique({ where: { id: current.costCentreId } }) : null,
       nextCostCentreId ? prisma.costCentre.findUnique({ where: { id: nextCostCentreId } }) : null,
@@ -177,7 +178,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (effectiveCostCentreId !== current.costCentreId) {
       changedFields.costCentre = {
         from: changedFields.costCentre?.from ?? null,
-        to: `${mandateMatch.costCentre.name} (${mandateMatch.costCentre.ownerName}) — via mandate "${mandateMatch.mandateName}"`,
+        to: `${mandateMatch.costCentre.name} (${ownerOf(mandateMatch.costCentre)}) — via mandate "${mandateMatch.mandateName}"`,
       };
     } else {
       delete changedFields.costCentre;

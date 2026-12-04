@@ -10,9 +10,11 @@ export interface BudgetOwnerOption {
 
 export default function CostCentreForm({
   budgetOwners,
+  suggestions,
   onSuccess,
 }: {
   budgetOwners: BudgetOwnerOption[];
+  suggestions: string[]; // names offered in the dropdown; any other can be typed
   onSuccess?: () => void;
 }) {
   const router = useRouter();
@@ -53,7 +55,20 @@ export default function CostCentreForm({
       <div className="row-2">
         <div className="field-row">
           <label htmlFor="cc-name">Department / cost centre</label>
-          <input id="cc-name" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Marketing" />
+          <input
+            id="cc-name"
+            type="text"
+            list="cc-name-options"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Choose from the list or type a new one"
+            autoComplete="off"
+          />
+          <datalist id="cc-name-options">
+            {suggestions.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
         </div>
         <div className="field-row">
           <label htmlFor="cc-owner">Budget owner</label>

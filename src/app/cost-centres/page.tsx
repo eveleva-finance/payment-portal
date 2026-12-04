@@ -4,6 +4,7 @@ import CostCentreCreateModal from '@/components/CostCentreCreateModal';
 import CostCentreOwnerAction from '@/components/CostCentreOwnerAction';
 import { requireUser } from '@/lib/auth';
 import { canManageCostCentres } from '@/lib/permissions';
+import { SUGGESTED_COST_CENTRES } from '@/lib/costCentres';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,10 @@ export default async function CostCentresPage() {
   ]);
   const ownerNames = new Set(budgetOwners.map((u) => u.name.toLowerCase()));
   const canManage = canManageCostCentres(me);
+  // Suggested names for "Add a department" — only those not added yet.
+  const suggestions = SUGGESTED_COST_CENTRES.filter(
+    (n) => !costCentres.some((cc) => cc.name.toLowerCase() === n.toLowerCase())
+  );
 
   return (
     <>
@@ -33,7 +38,7 @@ export default async function CostCentresPage() {
         <div className="panel-head">
           <h2>All departments</h2>
           {canManage ? (
-            <CostCentreCreateModal budgetOwners={budgetOwners} />
+            <CostCentreCreateModal budgetOwners={budgetOwners} suggestions={suggestions} />
           ) : (
             <span className="hint">Only the Financial Controller, the CFO, the CEO or a Super Admin can add one.</span>
           )}
@@ -56,11 +61,22 @@ export default async function CostCentresPage() {
                 <tr key={cc.id}>
                   <td>{cc.name}</td>
                   <td>
-                    {cc.ownerName}
-                    {!ownerNames.has(cc.ownerName.toLowerCase()) && (
-                      <div className="hint" style={{ color: 'var(--amber)' }}>
-                        No active Budget Owner account with this name — requests go to the CFO
-                      </div>
+                    {cc.ownerName ? (
+                      <>
+                        {cc.ownerName}
+                        {!ownerNames.has(cc.ownerName.toLowerCase()) && (
+                          <div className="hint" style={{ color: 'var(--amber)' }}>
+                            No active Budget Owner account with this name — requests go to the CFO
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <span className="muted">No budget owner</span>
+                        <div className="hint" style={{ color: 'var(--amber)' }}>
+                          Requests go to the CFO until an owner is set
+                        </div>
+                      </>
                     )}
                   </td>
                   <td>

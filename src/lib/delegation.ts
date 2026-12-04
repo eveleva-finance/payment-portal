@@ -36,7 +36,7 @@ export async function createOwnerDelegation(owner: CurrentUser, input: CreateOwn
   if (costCentreId) {
     costCentre = await prisma.costCentre.findUnique({ where: { id: costCentreId } });
     if (!costCentre || !costCentre.active) throw new DelegationInputError('Select a valid, active cost centre');
-    if (costCentre.ownerName.toLowerCase() !== fromOwnerName.toLowerCase()) {
+    if (costCentre.ownerName?.toLowerCase() !== fromOwnerName.toLowerCase()) {
       throw new DelegationInputError(`You do not own ${costCentre.name}`);
     }
   } else {
@@ -64,10 +64,11 @@ export function listOwnerDelegations() {
 // Returns the matching active delegation, or null — used by owner-review
 // to decide whether a non-owner actor may still act on this cost centre.
 export async function findActiveOwnerDelegate(
-  costCentre: { id: string; ownerName: string },
+  costCentre: { id: string; ownerName: string | null },
   actorName: string,
   today: Date = new Date()
 ) {
+  if (!costCentre.ownerName) return null; // no owner, so nobody delegated it
   return prisma.ownerDelegation.findFirst({
     where: {
       toName: { equals: actorName.trim(), mode: 'insensitive' },

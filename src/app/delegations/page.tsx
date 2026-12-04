@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/db';
 import { listOwnerDelegations, listCfoDeputyActivations } from '@/lib/delegation';
-import { formatDate, formatDateTime } from '@/lib/labels';
+import { formatDate, formatDateTime, ownerOf } from '@/lib/labels';
 import OwnerDelegationCreateModal from '@/components/OwnerDelegationCreateModal';
 import CfoDeputyActivateModal from '@/components/CfoDeputyActivateModal';
 import CfoDeputyRevokeAction from '@/components/CfoDeputyRevokeAction';
@@ -37,7 +37,7 @@ export default async function DelegationsPage() {
           <h2>All owner delegations</h2>
           {myCostCentres.length ? (
             <OwnerDelegationCreateModal
-              costCentres={myCostCentres.map((cc) => ({ id: cc.id, name: cc.name, ownerName: cc.ownerName }))}
+              costCentres={myCostCentres.map((cc) => ({ id: cc.id, name: cc.name, ownerName: ownerOf(cc) }))}
               delegates={otherUsers}
             />
           ) : (

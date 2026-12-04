@@ -27,7 +27,7 @@ export default function UserEditRoleAction({
 
   // Departments they already own are shown ticked and can't be unticked
   // here — taking one away means giving it to someone, at Cost Centres.
-  const owned = departments.filter((d) => d.ownerName.toLowerCase() === userName.toLowerCase());
+  const owned = departments.filter((d) => d.ownerName?.toLowerCase() === userName.toLowerCase());
   const others = departments.filter((d) => !owned.includes(d));
 
   function show() {

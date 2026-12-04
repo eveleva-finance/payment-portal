@@ -354,7 +354,10 @@ model RequestEvent {
 model CostCentre {
   id        String   @id @default(uuid())
   name      String   @unique
-  ownerName String
+  // The budget owner, by name; null when the owner was removed ("Remove
+  // owner" at Cost Centres) — its requests then skip owner approval and
+  // need the CFO, the same as an owner name with no active account.
+  ownerName String?
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
 

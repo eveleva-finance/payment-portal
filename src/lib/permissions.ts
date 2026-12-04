@@ -21,7 +21,8 @@ export function isRequesterOf(user: CurrentUser, request: { requesterName: strin
 
 // The active Budget Owner account behind a cost centre's ownerName, or
 // null — §5's "no budget owner mapped" case.
-export function findCostCentreOwner(costCentre: Pick<CostCentre, 'ownerName'>) {
+export async function findCostCentreOwner(costCentre: Pick<CostCentre, 'ownerName'>) {
+  if (!costCentre.ownerName) return null;
   return prisma.user.findFirst({
     where: { role: 'BUDGET_OWNER', active: true, name: { equals: costCentre.ownerName, mode: 'insensitive' } },
   });

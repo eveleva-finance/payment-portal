@@ -120,3 +120,9 @@ export function formatDay(value: Date | string | null | undefined): string {
   const [y, m, d] = iso.split('-');
   return d && m && y ? `${d}/${m}/${y}` : '—';
 }
+
+// A cost centre's budget owner for display — "no budget owner" once the
+// owner was removed at Cost Centres (CostCentre.ownerName is null then).
+export function ownerOf(cc: { ownerName: string | null }): string {
+  return cc.ownerName ?? 'no budget owner';
+}

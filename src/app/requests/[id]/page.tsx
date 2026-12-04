@@ -17,6 +17,7 @@ import RequestDetail, {
   type SerializedCostCentre,
   type ViewerRights,
 } from '@/components/RequestDetail';
+import { ownerOf } from '@/lib/labels';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,8 +45,8 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   const costCentres: SerializedCostCentre[] = activeCostCentres.map((cc) => ({
     id: cc.id,
     name: cc.name,
-    ownerName: cc.ownerName,
-    ownerMapped: ownerNames.has(cc.ownerName.toLowerCase()),
+    ownerName: ownerOf(cc),
+    ownerMapped: !!cc.ownerName && ownerNames.has(cc.ownerName.toLowerCase()),
   }));
 
   const ownerRight = request.costCentre
@@ -125,7 +126,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     purposeCode: request.purposeCode,
     costCentreId: request.costCentreId,
     costCentre: request.costCentre
-      ? { id: request.costCentre.id, name: request.costCentre.name, ownerName: request.costCentre.ownerName }
+      ? { id: request.costCentre.id, name: request.costCentre.name, ownerName: ownerOf(request.costCentre) }
       : null,
     cfoMode: request.cfoMode,
     cfoTriggerReasons: (request.cfoTriggerReasons as string[] | null) ?? null,

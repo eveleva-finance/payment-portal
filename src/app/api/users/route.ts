@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
       typeof body.role === 'string' ? body.role : '',
       actor.name,
       appOrigin(req),
-      Array.isArray(body.costCentreIds) ? body.costCentreIds.filter((id: unknown): id is string => typeof id === 'string') : []
+      typeof body.costCentreName === 'string' ? body.costCentreName : ''
     );
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
