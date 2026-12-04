@@ -23,10 +23,12 @@ function Waiting({ count, what }: { count: number; what: string }) {
 
 export default function SidebarNav({
   showUsersLink,
+  showReportsLink,
   requestsWaiting,
   mandatesWaiting,
 }: {
   showUsersLink: boolean;
+  showReportsLink: boolean;
   requestsWaiting: number;
   mandatesWaiting: number;
 }) {
@@ -94,13 +96,14 @@ export default function SidebarNav({
         </svg>
         Beneficiaries
       </Link>
-      <span className="nav-item disabled" aria-disabled="true">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-          <path d="M5 19V9M12 19V5M19 19v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
-        Reports
-        <span className="nav-soon">Soon</span>
-      </span>
+      {showReportsLink && (
+        <Link href="/reports" className={navClass(pathname, '/reports')}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+            <path d="M5 19V9M12 19V5M19 19v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </svg>
+          Reports
+        </Link>
+      )}
       <span className="nav-item disabled" aria-disabled="true">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
           <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.6" />

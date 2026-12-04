@@ -74,3 +74,10 @@ export function canMarkPaid(user: CurrentUser): boolean {
 export function canManageCostCentres(user: CurrentUser): boolean {
   return isFinancialController(user) || isCeoOrCfo(user) || user.role === 'SUPER_ADMIN';
 }
+
+// Reports (§10) are for finance leadership: the FC, CFO / Deputy CFO and
+// CEO — plus the Super Admin, who runs the portal. Simplified from the
+// design doc's per-report audience list to one rule for both reports.
+export function canViewReports(user: CurrentUser): boolean {
+  return ['FINANCIAL_CONTROLLER', 'CFO', 'DEPUTY_CFO', 'CEO', 'SUPER_ADMIN'].includes(user.role);
+}
