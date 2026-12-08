@@ -50,7 +50,8 @@ export default async function UsersPage() {
         (status <strong>Active</strong>). Nobody else can sign up.
       </p>
 
-      <div className={`notice ${mail.ok ? 'notice-good' : 'notice-warn'}`}>Email delivery: {mail.text}</div>
+      {/* Only a problem is shown — when email works, there's nothing to say. */}
+      {!mail.ok && <div className="notice notice-warn">Email delivery: {mail.text}</div>}
 
       <section className="panel sticky-list">
         <div className="panel-head">
