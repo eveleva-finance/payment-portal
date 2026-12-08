@@ -40,7 +40,8 @@ export default function UploadForm({ onSuccess }: { onSuccess?: () => void }) {
       <p className="hint">You&apos;ll be the requester — only you can confirm it once the fields are read.</p>
       <div className="field-row">
         <label htmlFor="file">PDF invoice</label>
-        <input id="file" type="file" accept="application/pdf" ref={fileRef} />
+        {/* Picking a file answers the last error, so it goes away (an upload error shows again on submit). */}
+        <input id="file" type="file" accept="application/pdf" ref={fileRef} onChange={() => setError(null)} />
       </div>
       <div className="actions">
         <button type="submit" className="primary" disabled={busy}>
