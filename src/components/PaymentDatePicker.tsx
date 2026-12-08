@@ -40,6 +40,8 @@ export default function PaymentDatePicker({
   const today = localToday();
   const run = nextPaymentRun(today);
   const [other, setOther] = useState(value !== run);
+  // The calendar folds away once a day is picked; "Other working day…" opens it again.
+  const [calendarOpen, setCalendarOpen] = useState(value !== run && !value);
 
   return (
     <div className="field-row">
@@ -51,6 +53,7 @@ export default function PaymentDatePicker({
           aria-pressed={!other}
           onClick={() => {
             setOther(false);
+            setCalendarOpen(false);
             onChange(run);
           }}
         >
@@ -64,12 +67,22 @@ export default function PaymentDatePicker({
           onClick={() => {
             if (!other) onChange(''); // nothing chosen until a day is picked in the calendar
             setOther(true);
+            setCalendarOpen(true);
           }}
         >
           Other working day…
         </button>
       </div>
-      {other && <WorkingDayCalendar value={value} min={today} onChange={onChange} />}
+      {other && calendarOpen && (
+        <WorkingDayCalendar
+          value={value}
+          min={today}
+          onChange={(day) => {
+            onChange(day);
+            setCalendarOpen(false);
+          }}
+        />
+      )}
       <p className="hint">
         {other && value ? (
           <>
