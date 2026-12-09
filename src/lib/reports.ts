@@ -1,4 +1,4 @@
-// Standing reports (§10 of the design doc) — this demo builds two of them,
+// Standing reports (§10 of the design doc) — this demo builds three of them,
 // straight from data the portal already keeps:
 //
 //  - Approval performance: how long requests spend at each stage, worked
@@ -8,12 +8,16 @@
 //  - Vendor register: every new vendor, bank-details change and
 //    verification in the period, with who, when and on what evidence (the
 //    request that brought the details in) — from the beneficiary registry.
+//  - Cost centre spend: requests submitted in the period by cost centre —
+//    amounts approved, paid, in progress, rejected — and who raised and
+//    approved each one.
 //
 // Periods are whole days in UTC. Downloads (Excel / CSV) are in
 // reportExport.ts; the full design's scheduled publication isn't built.
 
 import type { RequestStatus } from '@prisma/client';
 import { prisma } from './db';
+import { ownerOf } from './labels';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -248,4 +252,141 @@ export async function vendorRegister(period: Period) {
       unverifiedNow,
     },
   };
+}
+
+// ---------------------------------------------------------------- cost centre spend
+
+// Requests submitted (uploaded) in the period, by cost centre: what was
+// asked for, approved, paid, still in progress or rejected — and, per
+// request, who raised it and who approved it. Amounts are never added
+// across currencies (this demo has no FX rates), so every total is per
+// currency.
+
+export interface SpendRow {
+  costCentre: string; // "No cost centre yet" for requests not yet coded
+  owner: string;
+  currency: string;
+  requests: number;
+  approved: number;
+  approvedAmount: number;
+  paidAmount: number;
+  inProgress: number;
+  inProgressAmount: number;
+  rejected: number;
+}
+
+export interface SpendRequest {
+  id: string;
+  number: number;
+  submittedAt: Date;
+  costCentre: string;
+  requester: string;
+  vendor: string;
+  amount: string | null;
+  currency: string | null;
+  status: RequestStatus;
+  paymentStatus: 'TO_BE_PAID' | 'PAID' | null;
+  ownerApproval: string; // who approved as budget owner, or why that step didn't happen
+  finalApproval: string; // who gave the final approval (FC or CFO), or '—'
+  approvedOn: Date | null;
+  payerEntity: string | null;
+}
+
+const NO_COST_CENTRE = 'No cost centre yet';
+const cents = (amount: unknown) => (amount === null || amount === undefined ? 0 : Math.round(Number(amount) * 100));
+
+export async function costCentreSpend(period: Period) {
+  const requests = await prisma.paymentRequest.findMany({
+    where: { createdAt: periodBounds(period) },
+    include: {
+      costCentre: true,
+      payerEntity: true,
+      events: {
+        where: { OR: [{ fromStatus: 'OWNER_APPROVAL', toStatus: 'FC_REVIEW' }, { toStatus: 'APPROVED' }] },
+        orderBy: { seq: 'asc' },
+      },
+    },
+    orderBy: { number: 'asc' },
+  });
+
+  const list: SpendRequest[] = requests.map((r) => {
+    const ownerEvent = [...r.events].reverse().find((e) => e.fromStatus === 'OWNER_APPROVAL');
+    const approvedEvent = [...r.events].reverse().find((e) => e.toStatus === 'APPROVED');
+    const ownerApproval = ownerEvent
+      ? `${ownerEvent.actor}${ownerEvent.comment?.includes('acting as delegate') ? ' (delegate)' : ''}`
+      : r.status === 'OWNER_APPROVAL'
+        ? 'Waiting'
+        : r.mandateState === 'MATCHED'
+          ? 'Skipped — mandate'
+          : r.ownerUnmapped
+            ? 'Skipped — no budget owner'
+            : '—';
+    return {
+      id: r.id,
+      number: r.number,
+      submittedAt: r.createdAt,
+      costCentre: r.costCentre?.name ?? NO_COST_CENTRE,
+      requester: r.requesterName,
+      vendor: r.vendorName ?? '—',
+      amount: r.amount?.toString() ?? null,
+      currency: r.currency,
+      status: r.status,
+      paymentStatus: r.paymentStatus,
+      ownerApproval,
+      finalApproval: approvedEvent?.actor ?? '—',
+      approvedOn: approvedEvent?.occurredAt ?? null,
+      payerEntity: r.payerEntity?.name ?? null,
+    };
+  });
+
+  // One row per cost centre × currency, in cents while adding up.
+  const rows = new Map<string, SpendRow & { c: Record<'approved' | 'paid' | 'progress', number> }>();
+  const add = (costCentre: string, owner: string, r: (typeof requests)[number]) => {
+    const currency = r.currency ?? '—';
+    const key = `${costCentre}\u0000${currency}`;
+    const row = rows.get(key) ?? {
+      costCentre, owner, currency, requests: 0, approved: 0, approvedAmount: 0, paidAmount: 0,
+      inProgress: 0, inProgressAmount: 0, rejected: 0, c: { approved: 0, paid: 0, progress: 0 },
+    };
+    row.requests++;
+    if (r.status === 'APPROVED') {
+      row.approved++;
+      row.c.approved += cents(r.amount);
+      if (r.paymentStatus === 'PAID') row.c.paid += cents(r.amount);
+    } else if (r.status === 'REJECTED') {
+      row.rejected++;
+    } else {
+      row.inProgress++;
+      row.c.progress += cents(r.amount);
+    }
+    rows.set(key, row);
+  };
+  for (const r of requests) {
+    add(r.costCentre?.name ?? NO_COST_CENTRE, r.costCentre ? ownerOf(r.costCentre) : '—', r);
+  }
+  const finish = (row: SpendRow & { c: Record<'approved' | 'paid' | 'progress', number> }): SpendRow => {
+    const { c, ...rest } = row;
+    return { ...rest, approvedAmount: c.approved / 100, paidAmount: c.paid / 100, inProgressAmount: c.progress / 100 };
+  };
+  const byCostCentre = [...rows.values()]
+    .map(finish)
+    .sort((a, b) =>
+      a.costCentre === NO_COST_CENTRE ? 1 : b.costCentre === NO_COST_CENTRE ? -1 : a.costCentre.localeCompare(b.costCentre) || a.currency.localeCompare(b.currency)
+    );
+
+  // Totals per currency across every cost centre.
+  const totals = new Map<string, SpendRow>();
+  for (const row of byCostCentre) {
+    const t = totals.get(row.currency) ?? { ...row, costCentre: 'All cost centres', owner: '', requests: 0, approved: 0, approvedAmount: 0, paidAmount: 0, inProgress: 0, inProgressAmount: 0, rejected: 0 };
+    t.requests += row.requests;
+    t.approved += row.approved;
+    t.approvedAmount = Math.round((t.approvedAmount + row.approvedAmount) * 100) / 100;
+    t.paidAmount = Math.round((t.paidAmount + row.paidAmount) * 100) / 100;
+    t.inProgress += row.inProgress;
+    t.inProgressAmount = Math.round((t.inProgressAmount + row.inProgressAmount) * 100) / 100;
+    t.rejected += row.rejected;
+    totals.set(row.currency, t);
+  }
+
+  return { byCostCentre, totals: [...totals.values()].sort((a, b) => a.currency.localeCompare(b.currency)), requests: list };
 }

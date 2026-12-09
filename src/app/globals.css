@@ -627,3 +627,4 @@ a.report-stat:hover { background: var(--bg); text-decoration: none; }
   .panel { break-inside: avoid; box-shadow: none; }
   body { background: #fff; }
 }
+.report-total td { font-weight: 700; border-top: 2px solid var(--border); background: var(--bg); }

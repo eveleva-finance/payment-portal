@@ -5,12 +5,13 @@
 // prints itself (see print styles in globals.css).
 
 import ExcelJS from 'exceljs';
-import { formatDateTime } from './labels';
-import { approvalPerformance, formatDuration, vendorRegister, type Period } from './reports';
+import { formatDate, formatDateTime, PAYMENT_STATUS_LABELS, STATUS_LABELS } from './labels';
+import { approvalPerformance, costCentreSpend, formatDuration, vendorRegister, type Period } from './reports';
 
 export const REPORTS = {
   'approval-performance': 'Approval Performance',
   'vendor-register': 'Vendor Register',
+  'cost-centre-spend': 'Cost Centre Spend',
 } as const;
 export type ReportKey = keyof typeof REPORTS;
 
@@ -62,6 +63,69 @@ async function sheetsFor(report: ReportKey, period: Period): Promise<Sheet[]> {
         name: 'By person',
         columns: ['Person', 'Stage', 'Decisions', 'Average time to decide'],
         rows: people.map((p) => [p.actor, p.stage, p.decisions, formatDuration(p.averageMs)]),
+      },
+    ];
+  }
+  if (report === 'cost-centre-spend') {
+    const { byCostCentre, totals, requests } = await costCentreSpend(period);
+    return [
+      {
+        name: 'By cost centre',
+        columns: [
+          'Cost centre',
+          'Budget owner',
+          'Currency',
+          'Requests',
+          'Approved',
+          'Approved amount',
+          'Of which paid',
+          'In approval',
+          'In approval amount',
+          'Rejected',
+        ],
+        rows: [...byCostCentre, ...totals.map((t) => ({ ...t, costCentre: 'Total' }))].map((r) => [
+          r.costCentre,
+          r.owner === '—' ? '' : r.owner,
+          r.currency,
+          r.requests,
+          r.approved,
+          r.approvedAmount,
+          r.paidAmount,
+          r.inProgress,
+          r.inProgressAmount,
+          r.rejected,
+        ]),
+      },
+      {
+        name: 'Requests',
+        columns: [
+          'Request',
+          'Submitted',
+          'Cost centre',
+          'Requester',
+          'Vendor',
+          'Amount',
+          'Currency',
+          'Status',
+          'Budget owner approval',
+          'Final approval',
+          'Approved on',
+          'Payer entity',
+        ],
+        rows: requests.map((r) => [
+          `#${r.number}`,
+          formatDate(r.submittedAt),
+          r.costCentre,
+          r.requester,
+          r.vendor,
+          r.amount === null ? '' : Number(r.amount),
+          r.currency ?? '',
+          STATUS_LABELS[r.status] + (r.paymentStatus ? ` · ${PAYMENT_STATUS_LABELS[r.paymentStatus]}` : ''),
+          r.ownerApproval,
+          r.finalApproval,
+          r.approvedOn ? formatDate(r.approvedOn) : '',
+          r.payerEntity ?? '',
+        ]),
       },
     ];
   }
