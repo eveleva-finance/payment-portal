@@ -4,7 +4,7 @@
 // (requesterName, CostCentre.ownerName, delegations); user names are
 // unique, see the User model's note in schema.prisma.
 
-import type { CostCentre } from '@prisma/client';
+import type { CostCentre, Prisma } from '@prisma/client';
 import type { CurrentUser } from './auth';
 import { prisma } from './db';
 import { findActiveOwnerDelegate, isCfoDeputyActive } from './delegation';
@@ -100,4 +100,36 @@ export function canManageRoutingConfig(user: CurrentUser): boolean {
 // design doc's per-report audience list to one rule for both reports.
 export function canViewReports(user: CurrentUser): boolean {
   return ['FINANCIAL_CONTROLLER', 'CFO', 'DEPUTY_CFO', 'CEO', 'SUPER_ADMIN'].includes(user.role);
+}
+
+// Which requests a user may see. Requesters and budget owners see the ones
+// they raised, plus — as a cost centre's owner or its active delegate — that
+// cost centre's requests (the ones they approve); nobody else's. Every other
+// role (FC, CFO/Deputy, CEO, Vendor Administrator, Payment Officer, Super
+// Admin) works across all requests and sees them all: `null` means no limit.
+export async function visibleRequestsWhere(user: CurrentUser): Promise<Prisma.PaymentRequestWhereInput | null> {
+  if (user.role !== 'REQUESTER' && user.role !== 'BUDGET_OWNER') return null;
+  const costCentres = await prisma.costCentre.findMany({ select: { id: true, ownerName: true } });
+  const approves: string[] = [];
+  for (const cc of costCentres) {
+    if ((await ownerApprovalRight(user, cc)).allowed) approves.push(cc.id);
+  }
+  return {
+    OR: [
+      { requesterName: { equals: user.name, mode: 'insensitive' } },
+      ...(approves.length ? [{ costCentreId: { in: approves } }] : []),
+    ],
+  };
+}
+
+export async function canViewRequest(
+  user: CurrentUser,
+  request: { requesterName: string; costCentreId: string | null; costCentre?: Pick<CostCentre, 'id' | 'ownerName'> | null }
+): Promise<boolean> {
+  if (user.role !== 'REQUESTER' && user.role !== 'BUDGET_OWNER') return true;
+  if (isRequesterOf(user, request)) return true;
+  const costCentre =
+    request.costCentre ??
+    (request.costCentreId ? await prisma.costCentre.findUnique({ where: { id: request.costCentreId } }) : null);
+  return !!costCentre && (await ownerApprovalRight(user, costCentre)).allowed;
 }

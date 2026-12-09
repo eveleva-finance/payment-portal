@@ -17,6 +17,7 @@ import RequestFilters, { type RequestFilterValues } from '@/components/RequestFi
 import { getConfigValue } from '@/lib/routingConfig';
 import { isBeneficiaryVerified } from '@/lib/roles';
 import { requireUser } from '@/lib/auth';
+import { visibleRequestsWhere } from '@/lib/permissions';
 import { getMyTasks, type MyTasks } from '@/lib/myTasks';
 
 export const dynamic = 'force-dynamic';
@@ -166,7 +167,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const inQueue = tab === MY_QUEUE;
   // A task card narrows the queue to one kind of task.
   const taskGroup = inQueue ? tasks.groups.find((g) => g.key === params.task) : undefined;
-  const filtered = filterWhere(filters);
+  // Requesters and budget owners only ever see their own (and their cost centres') requests.
+  const visible = await visibleRequestsWhere(me);
+  const filtered: Prisma.PaymentRequestWhereInput = visible ? { AND: [filterWhere(filters), visible] } : filterWhere(filters);
   const where: Prisma.PaymentRequestWhereInput = inQueue
     ? { AND: [filtered, { id: { in: taskGroup ? taskGroup.requestIds : tasks.requestIds } }] }
     : tab.statuses
@@ -188,12 +191,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     }),
     prisma.paymentRequest.findMany({
       distinct: ['requesterName'],
+      where: visible ?? undefined,
       select: { requesterName: true },
       orderBy: { requesterName: 'asc' },
     }),
     prisma.paymentRequest.findMany({
       distinct: ['currency'],
-      where: { currency: { not: null } },
+      where: { AND: [{ currency: { not: null } }, visible ?? {}] },
       select: { currency: true },
       orderBy: { currency: 'asc' },
     }),
