@@ -85,7 +85,7 @@ export function listPayerEntities(): Promise<PayerEntity[]> {
   return prisma.payerEntity.findMany({ orderBy: { name: 'asc' } });
 }
 
-const MANAGE_DENIED = 'Only the Financial Controller, the CFO, the CEO or a Super Admin may manage payer entities';
+const MANAGE_DENIED = 'Only the Financial Controller or a Super Admin may manage payer entities';
 
 export async function createPayerEntity(user: CurrentUser, nameRaw: string): Promise<PayerEntity> {
   if (!canManagePayerEntities(user)) throw new PayerEntityInputError(MANAGE_DENIED);

@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/db';
-import { requireUser } from '@/lib/auth';
+import { requireRole } from '@/lib/auth';
 import { formatDateTime } from '@/lib/labels';
-import { canManagePayerEntities } from '@/lib/permissions';
+import { canManagePayerEntities, PAYER_ENTITY_VIEW_ROLES } from '@/lib/permissions';
 import PayerEntityCreateModal from '@/components/PayerEntityCreateModal';
 import PayerEntityActiveAction from '@/components/PayerEntityActiveAction';
 
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 
 // Provectus's legal entities that pay requests (src/lib/payerEntities.ts).
 export default async function PayerEntitiesPage() {
-  const me = await requireUser();
+  const me = await requireRole([...PAYER_ENTITY_VIEW_ROLES]);
   const entities = await prisma.payerEntity.findMany({
     orderBy: [{ active: 'desc' }, { name: 'asc' }],
     include: { _count: { select: { requests: true } } },
@@ -31,7 +31,7 @@ export default async function PayerEntitiesPage() {
           {canManage ? (
             <PayerEntityCreateModal />
           ) : (
-            <span className="hint">Only the Financial Controller, the CFO, the CEO or a Super Admin can add one.</span>
+            <span className="hint">Only the Financial Controller or a Super Admin can add one.</span>
           )}
         </div>
         {entities.length === 0 ? (

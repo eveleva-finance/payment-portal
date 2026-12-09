@@ -25,12 +25,14 @@ export default function SidebarNav({
   showSuperAdminLinks,
   showReportsLink,
   showThresholdsLink,
+  showPayerEntitiesLink,
   requestsWaiting,
   mandatesWaiting,
 }: {
   showSuperAdminLinks: boolean; // Users, Cost Centres, Export Templates
   showReportsLink: boolean;
   showThresholdsLink: boolean; // CEO, CFO, Super Admin
+  showPayerEntitiesLink: boolean; // Super Admin, FC, Payment Officer
   requestsWaiting: number;
   mandatesWaiting: number;
 }) {
@@ -62,13 +64,15 @@ export default function SidebarNav({
           </Link>
         </>
       )}
-      <Link href="/payer-entities" className={navClass(pathname, '/payer-entities')}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-          <path d="M4 20V8l8-4 8 4v12" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-          <path d="M3 20h18M8 11v6M12 11v6M16 11v6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-        Payer Entities
-      </Link>
+      {showPayerEntitiesLink && (
+        <Link href="/payer-entities" className={navClass(pathname, '/payer-entities')}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+            <path d="M4 20V8l8-4 8 4v12" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+            <path d="M3 20h18M8 11v6M12 11v6M16 11v6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
+          Payer Entities
+        </Link>
+      )}
       {showThresholdsLink && (
         <Link href="/routing-config" className={navClass(pathname, '/routing-config')}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
