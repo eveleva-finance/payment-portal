@@ -77,6 +77,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     q: params.q ?? '',
     requester: params.requester ?? '',
     costCentre: params.costCentre ?? '',
+    payerEntity: params.payerEntity ?? '',
     currency: params.currency ?? '',
     amount: params.amount ?? '',
     amountMin: params.amountMin ?? '',
@@ -103,7 +104,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       ? { AND: [filtered, { status: { in: tab.statuses } }, ...(tab.payment ? [{ paymentStatus: tab.payment }] : [])] }
       : filtered;
 
-  const [total, queueCount, byStatus, byPayment, requesterRows, currencyRows, costCentres] = await Promise.all([
+  const [total, queueCount, byStatus, byPayment, requesterRows, currencyRows, costCentres, payerEntities] = await Promise.all([
     prisma.paymentRequest.count({ where }),
     hasQueue ? prisma.paymentRequest.count({ where: { AND: [filtered, { id: { in: tasks.requestIds } }] } }) : 0,
     prisma.paymentRequest.groupBy({
@@ -130,6 +131,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     }),
     prisma.costCentre.findMany({
       orderBy: { name: 'asc' },
+      select: { id: true, name: true },
+    }),
+    prisma.payerEntity.findMany({
+      orderBy: [{ active: 'desc' }, { name: 'asc' }],
       select: { id: true, name: true },
     }),
   ]);
@@ -230,6 +235,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           requesters={requesterRows.map((r) => r.requesterName)}
           currencies={currencyRows.map((r) => r.currency).filter((c): c is string => !!c)}
           costCentres={costCentres}
+          payerEntities={payerEntities}
         />
 
         {requests.length === 0 ? (

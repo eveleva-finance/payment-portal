@@ -618,9 +618,24 @@ model LoginToken {
 // legal name, country, tax ID and name variants are to be added later.
 model PayerEntity {
   id        String   @id @default(uuid())
-  name      String   @unique
+  name      String   @unique // short name, as used across the portal
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
+
+  // Details, all optional — filled in as Finance has them. Plain text on
+  // purpose (demo simplification): no country/currency reference tables,
+  // and bank accounts are free text rather than structured rows.
+  legalName    String?
+  country      String?
+  taxId        String? // ЄДРПОУ / ІПН / EIN / BN / Cédula jurídica — also used to recognise the entity on invoices
+  currency     String? // base currency, ISO code
+  address      String?
+  vatStatus    String?
+  aliases      String[] @default([]) // other spellings seen on invoices' bill-to line
+  bankAccounts String?
+  signatory    String?
+  code1c       String?
+  notes        String?
 
   requests PaymentRequest[]
 

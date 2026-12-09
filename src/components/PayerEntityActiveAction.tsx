@@ -30,7 +30,7 @@ export default function PayerEntityActiveAction({ id, name, active }: { id: stri
   }
 
   return (
-    <div className="row-actions">
+    <div className="row-action">
       <IconButton
         icon={active ? 'deactivate' : 'activate'}
         label={active ? 'Deactivate payer entity' : 'Activate payer entity'}

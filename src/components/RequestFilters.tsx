@@ -9,6 +9,7 @@ export interface RequestFilterValues {
   q: string;
   requester: string;
   costCentre: string;
+  payerEntity: string; // payer entity id
   currency: string;
   amount: string; // exact amount
   amountMin: string;
@@ -31,12 +32,14 @@ export default function RequestFilters({
   requesters,
   currencies,
   costCentres,
+  payerEntities,
 }: {
   initial: RequestFilterValues;
   status: string;
   requesters: string[];
   currencies: string[];
   costCentres: { id: string; name: string }[];
+  payerEntities: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
@@ -69,6 +72,7 @@ export default function RequestFilters({
       q: '',
       requester: '',
       costCentre: '',
+      payerEntity: '',
       currency: '',
       amount: '',
       amountMin: '',
@@ -113,6 +117,17 @@ export default function RequestFilters({
             {costCentres.map((cc) => (
               <option key={cc.id} value={cc.id}>
                 {cc.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="filter">
+          <label htmlFor="f-payer">Payer entity</label>
+          <select id="f-payer" value={values.payerEntity} onChange={(e) => set('payerEntity')(e.target.value)}>
+            <option value="">Any</option>
+            {payerEntities.map((pe) => (
+              <option key={pe.id} value={pe.id}>
+                {pe.name}
               </option>
             ))}
           </select>
