@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth';
-import { approvalPerformance, filterChips, formatDuration, reportFilters, reportPeriod, STAGES } from '@/lib/reports';
+import { approvalPerformance, formatDuration, reportPeriod } from '@/lib/reports';
 import ReportToolbar from '@/components/ReportToolbar';
-import ColumnFilter from '@/components/ColumnFilter';
+import ReportHeaders from '@/components/ReportHeaders';
+import { filterParams } from '@/lib/columnFilters';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,14 +17,10 @@ export default async function ApprovalPerformancePage({
   await requireRole(['FINANCIAL_CONTROLLER', 'CFO', 'DEPUTY_CFO', 'CEO', 'SUPER_ADMIN']);
   const params = await searchParams;
   const period = reportPeriod({ from: params.from as string | undefined, to: params.to as string | undefined });
-  const filters = reportFilters('approval-performance', params);
-  const { stages, people, options } = await approvalPerformance(period, filters);
-  const chips = await filterChips('approval-performance', filters);
-  const stageFilter = {
-    type: 'select' as const,
-    param: 'stage',
-    options: STAGES.map((s) => ({ value: s.key, label: s.label })),
-  };
+  const { stages, people, stageHeaders, peopleHeaders, chips } = await approvalPerformance(
+    period,
+    filterParams(params)
+  );
 
   return (
     <>
@@ -42,30 +39,24 @@ export default async function ApprovalPerformancePage({
         <h2>By stage</h2>
         <table className="report-table">
           <thead>
-            <tr>
-              <th>
-                <ColumnFilter label="Stage" kind={stageFilter} />
-              </th>
-              <th className="num">Decided</th>
-              <th className="num">Moved on</th>
-              <th className="num">Returned</th>
-              <th className="num">Rejected</th>
-              <th className="num">Average</th>
-              <th className="num">Median</th>
-              <th className="num">Longest</th>
-              <th className="num">Waiting now</th>
-              <th className="num">Oldest waiting</th>
-            </tr>
+            <ReportHeaders headers={stageHeaders} />
           </thead>
           <tbody>
+            {stages.length === 0 && (
+              <tr>
+                <td colSpan={10} className="empty-row">
+                  No stages match.
+                </td>
+              </tr>
+            )}
             {stages.map((s) => (
               <tr key={s.key}>
                 <td>
                   {s.label}
                   <div className="muted small">{s.who}</div>
                 </td>
-                <td className="num">{s.completed}</td>
-                <td className="num">{s.forward}</td>
+                <td className="num">{s.completed || '—'}</td>
+                <td className="num">{s.forward || '—'}</td>
                 <td className="num">{s.returned || '—'}</td>
                 <td className="num">{s.rejected || '—'}</td>
                 <td className="num">{dur(s.averageMs)}</td>
@@ -83,23 +74,7 @@ export default async function ApprovalPerformancePage({
         <h2>By person</h2>
         <table className="report-table">
           <thead>
-            <tr>
-              <th>
-                <ColumnFilter
-                  label="Person"
-                  kind={{
-                    type: 'select',
-                    param: 'person',
-                    options: options.people.map((n) => ({ value: n, label: n })),
-                  }}
-                />
-              </th>
-              <th>
-                <ColumnFilter label="Stage" kind={stageFilter} />
-              </th>
-              <th className="num">Decisions</th>
-              <th className="num">Average time to decide</th>
-            </tr>
+            <ReportHeaders headers={peopleHeaders} />
           </thead>
           <tbody>
             {people.length === 0 && (

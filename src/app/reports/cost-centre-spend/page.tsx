@@ -1,31 +1,28 @@
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth';
 import { formatDate, formatMoney, PAYMENT_STATUS_LABELS, STATUS_LABELS } from '@/lib/labels';
-import {
-  costCentreSpend,
-  filterChips,
-  reportFilters,
-  reportPeriod,
-  spendFilterOptions,
-  type SpendRow,
-} from '@/lib/reports';
+import { costCentreSpend, reportPeriod, type SpendRow } from '@/lib/reports';
+import { filterParams } from '@/lib/columnFilters';
 import ReportToolbar from '@/components/ReportToolbar';
-import ColumnFilter from '@/components/ColumnFilter';
+import ReportHeaders from '@/components/ReportHeaders';
 
 export const dynamic = 'force-dynamic';
 
-const money = (n: number, currency: string) => (n ? formatMoney(n, currency === '—' ? null : currency) : '—');
+// Amounts without a currency — it has its own column right after them.
+const money = (n: number) => (n ? formatMoney(n, null) : '—');
 
+// The cells of a summary or total row, in SPEND_SUMMARY_COLUMNS' order.
 function SpendCells({ row }: { row: SpendRow }) {
   return (
     <>
       <td className="num">{row.requests}</td>
       <td className="num">{row.approved || '—'}</td>
-      <td className="num nowrap">{money(row.approvedAmount, row.currency)}</td>
-      <td className="num nowrap">{money(row.paidAmount, row.currency)}</td>
       <td className="num">{row.inProgress || '—'}</td>
-      <td className="num nowrap">{money(row.inProgressAmount, row.currency)}</td>
       <td className="num">{row.rejected || '—'}</td>
+      <td className="num nowrap">{money(row.approvedAmount)}</td>
+      <td className="num nowrap">{money(row.paidAmount)}</td>
+      <td className="num nowrap">{money(row.inProgressAmount)}</td>
+      <td className="mono">{row.currency}</td>
     </>
   );
 }
@@ -38,14 +35,10 @@ export default async function CostCentreSpendPage({
   await requireRole(['FINANCIAL_CONTROLLER', 'CFO', 'DEPUTY_CFO', 'CEO', 'SUPER_ADMIN']);
   const params = await searchParams;
   const period = reportPeriod({ from: params.from as string | undefined, to: params.to as string | undefined });
-  const filters = reportFilters('cost-centre-spend', params);
-  const [{ byCostCentre, totals, requests }, options, chips] = await Promise.all([
-    costCentreSpend(period, filters),
-    spendFilterOptions(),
-    filterChips('cost-centre-spend', filters),
-  ]);
-  const costCentreFilter = { type: 'select' as const, param: 'costCentre', options: options.costCentres };
-  const currencyFilter = { type: 'select' as const, param: 'currency', options: options.currencies };
+  const { byCostCentre, totals, requests, summaryHeaders, requestHeaders, chips } = await costCentreSpend(
+    period,
+    filterParams(params)
+  );
 
   return (
     <>
@@ -63,27 +56,13 @@ export default async function CostCentreSpendPage({
         <h2>By cost centre</h2>
         <table className="report-table">
           <thead>
-            <tr>
-              <th>
-                <ColumnFilter label="Cost centre" kind={costCentreFilter} />
-              </th>
-              <th>
-                <ColumnFilter label="Currency" kind={currencyFilter} />
-              </th>
-              <th className="num">Requests</th>
-              <th className="num">Approved</th>
-              <th className="num">Approved amount</th>
-              <th className="num">Of which paid</th>
-              <th className="num">In approval</th>
-              <th className="num">In approval amount</th>
-              <th className="num">Rejected</th>
-            </tr>
+            <ReportHeaders headers={summaryHeaders} />
           </thead>
           <tbody>
             {byCostCentre.length === 0 && (
               <tr>
                 <td colSpan={9} className="empty-row">
-                  No requests match.
+                  No cost centres match.
                 </td>
               </tr>
             )}
@@ -93,14 +72,12 @@ export default async function CostCentreSpendPage({
                   {row.costCentre}
                   {row.owner !== '—' && <div className="muted small">{row.owner}</div>}
                 </td>
-                <td className="mono">{row.currency}</td>
                 <SpendCells row={row} />
               </tr>
             ))}
             {totals.map((row) => (
               <tr key={`total-${row.currency}`} className="report-total">
                 <td>Total</td>
-                <td className="mono">{row.currency}</td>
                 <SpendCells row={row} />
               </tr>
             ))}
@@ -112,45 +89,12 @@ export default async function CostCentreSpendPage({
         <h2>Requests</h2>
         <table className="report-table">
           <thead>
-            <tr>
-              <th>#</th>
-              <th>Submitted</th>
-              <th>
-                <ColumnFilter label="Cost centre" kind={costCentreFilter} />
-              </th>
-              <th>
-                <ColumnFilter
-                  label="Requester"
-                  kind={{ type: 'select', param: 'requester', options: options.requesters }}
-                />
-              </th>
-              <th>
-                <ColumnFilter
-                  label="Vendor"
-                  kind={{ type: 'text', param: 'q', placeholder: 'Vendor, invoice no. or #' }}
-                />
-              </th>
-              <th className="num">
-                <ColumnFilter label="Amount" kind={{ type: 'amount' }} align="right" />
-              </th>
-              <th>
-                <ColumnFilter label="Status" kind={{ type: 'select', param: 'status', options: options.statuses }} />
-              </th>
-              <th>Budget owner approval</th>
-              <th>Final approval</th>
-              <th>
-                <ColumnFilter
-                  label="Payer entity"
-                  kind={{ type: 'select', param: 'payerEntity', options: options.payerEntities }}
-                  align="right"
-                />
-              </th>
-            </tr>
+            <ReportHeaders headers={requestHeaders} />
           </thead>
           <tbody>
             {requests.length === 0 && (
               <tr>
-                <td colSpan={10} className="empty-row">
+                <td colSpan={11} className="empty-row">
                   No requests match.
                 </td>
               </tr>
@@ -164,7 +108,8 @@ export default async function CostCentreSpendPage({
                 <td>{r.costCentre}</td>
                 <td>{r.requester}</td>
                 <td>{r.vendor}</td>
-                <td className="num nowrap">{formatMoney(r.amount, r.currency)}</td>
+                <td className="num nowrap">{formatMoney(r.amount, null)}</td>
+                <td className="mono">{r.currency ?? '—'}</td>
                 <td className="nowrap">
                   {STATUS_LABELS[r.status]}
                   {r.paymentStatus && <div className="muted small">{PAYMENT_STATUS_LABELS[r.paymentStatus]}</div>}
@@ -174,7 +119,7 @@ export default async function CostCentreSpendPage({
                   {r.finalApproval}
                   {r.approvedOn && <div className="muted small">{formatDate(r.approvedOn)}</div>}
                 </td>
-                <td>{r.payerEntity ?? '—'}</td>
+                <td>{r.payerEntity ?? 'Not set'}</td>
               </tr>
             ))}
           </tbody>
