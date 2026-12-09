@@ -27,7 +27,7 @@ export default async function ApprovalPerformancePage({
         cover decisions made in the period; &ldquo;Waiting now&rdquo; is as of today. Times are calendar time, weekends
         included.
       </p>
-      <ReportPeriod from={period.from} to={period.to} />
+      <ReportPeriod report="approval-performance" from={period.from} to={period.to} />
 
       <section className="panel">
         <h2>By stage</h2>
