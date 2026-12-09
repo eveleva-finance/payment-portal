@@ -664,5 +664,5 @@ a.report-stat:hover { background: var(--bg); text-decoration: none; }
 .form-section { margin: 18px 0 10px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text); }
 .form-section:first-of-type { margin-top: 0; padding-top: 0; border-top: none; }
 
-/* Requests list: amounts right-aligned on one line; the currency has its own column. */
+/* Requests list and Mandates: amounts right-aligned on one line; the currency has its own column. */
 th.amount-col, td.amount-col { text-align: right; white-space: nowrap; }
