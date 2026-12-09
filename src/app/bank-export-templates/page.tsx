@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db';
+import { requireRole } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,6 +11,7 @@ interface ColumnSpecRow {
 }
 
 export default async function BankExportTemplatesPage() {
+  await requireRole('SUPER_ADMIN');
   const templates = await prisma.bankExportTemplate.findMany({
     orderBy: [{ country: 'asc' }, { bank: 'asc' }],
   });

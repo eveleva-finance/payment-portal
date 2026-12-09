@@ -9,8 +9,8 @@
 //    verification in the period, with who, when and on what evidence (the
 //    request that brought the details in) — from the beneficiary registry.
 //
-// Periods are whole days in UTC. The full design's export to static HTML
-// and scheduled publication aren't built.
+// Periods are whole days in UTC. Downloads (Excel / CSV) are in
+// reportExport.ts; the full design's scheduled publication isn't built.
 
 import type { RequestStatus } from '@prisma/client';
 import { prisma } from './db';

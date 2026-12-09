@@ -17,7 +17,7 @@ export class CostCentreInputError extends Error {}
 // when inviting a Budget Owner) before they exist; any other name can be typed.
 export const SUGGESTED_COST_CENTRES = ['HR', 'IT', 'Legal', 'Marketing', 'Finance', 'Admin', 'Recruiting', 'Education'];
 
-const MANAGE_DENIED = 'Only the Financial Controller, the CFO, the CEO or a Super Admin may manage cost centres';
+const MANAGE_DENIED = 'Only a Super Admin may manage cost centres';
 
 // The owner is picked from Budget Owner accounts only — which also keeps
 // §6b's "a Vendor Administrator must not also be a budget owner" true by

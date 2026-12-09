@@ -4,7 +4,7 @@
 // (requesterName, CostCentre.ownerName, delegations); user names are
 // unique, see the User model's note in schema.prisma.
 
-import type { CostCentre } from '@prisma/client';
+import type { CostCentre, Prisma } from '@prisma/client';
 import type { CurrentUser } from './auth';
 import { prisma } from './db';
 import { findActiveOwnerDelegate, isCfoDeputyActive } from './delegation';
@@ -69,11 +69,30 @@ export function canMarkPaid(user: CurrentUser): boolean {
   return user.role === 'PAYMENT_OFFICER';
 }
 
-// Not specified by the design doc beyond "Finance maintains" the cost
-// centre list — simplified to the FC plus the CEO/CFO, and the Super Admin,
-// who invites budget owners and so has to be able to give them a department.
+// The cost-centre list (and the bank export templates) are the Super
+// Admin's alone — not the design doc's "Finance maintains", narrowed on
+// request; the Super Admin also gives budget owners their department when
+// inviting them.
 export function canManageCostCentres(user: CurrentUser): boolean {
-  return isFinancialController(user) || isCeoOrCfo(user) || user.role === 'SUPER_ADMIN';
+  return user.role === 'SUPER_ADMIN';
+}
+
+// Payer entities (not specified by the design doc): the Super Admin, the
+// FC and the Payment Officer see the page and maintain the list.
+export const PAYER_ENTITY_VIEW_ROLES = ['SUPER_ADMIN', 'FINANCIAL_CONTROLLER', 'PAYMENT_OFFICER'] as const;
+export function canViewPayerEntities(user: CurrentUser): boolean {
+  return (PAYER_ENTITY_VIEW_ROLES as readonly string[]).includes(user.role);
+}
+export function canManagePayerEntities(user: CurrentUser): boolean {
+  return canViewPayerEntities(user);
+}
+
+// Thresholds (routing_config): §3 says "editable by the CEO and the CFO and
+// by nobody else" — widened on request to the Super Admin as well, and
+// hidden from every other role.
+export const ROUTING_CONFIG_ROLES = ['CEO', 'CFO', 'SUPER_ADMIN'] as const;
+export function canManageRoutingConfig(user: CurrentUser): boolean {
+  return (ROUTING_CONFIG_ROLES as readonly string[]).includes(user.role);
 }
 
 // Reports (§10) are for finance leadership: the FC, CFO / Deputy CFO and
@@ -81,4 +100,36 @@ export function canManageCostCentres(user: CurrentUser): boolean {
 // design doc's per-report audience list to one rule for both reports.
 export function canViewReports(user: CurrentUser): boolean {
   return ['FINANCIAL_CONTROLLER', 'CFO', 'DEPUTY_CFO', 'CEO', 'SUPER_ADMIN'].includes(user.role);
+}
+
+// Which requests a user may see. Requesters and budget owners see the ones
+// they raised, plus — as a cost centre's owner or its active delegate — that
+// cost centre's requests (the ones they approve); nobody else's. Every other
+// role (FC, CFO/Deputy, CEO, Vendor Administrator, Payment Officer, Super
+// Admin) works across all requests and sees them all: `null` means no limit.
+export async function visibleRequestsWhere(user: CurrentUser): Promise<Prisma.PaymentRequestWhereInput | null> {
+  if (user.role !== 'REQUESTER' && user.role !== 'BUDGET_OWNER') return null;
+  const costCentres = await prisma.costCentre.findMany({ select: { id: true, ownerName: true } });
+  const approves: string[] = [];
+  for (const cc of costCentres) {
+    if ((await ownerApprovalRight(user, cc)).allowed) approves.push(cc.id);
+  }
+  return {
+    OR: [
+      { requesterName: { equals: user.name, mode: 'insensitive' } },
+      ...(approves.length ? [{ costCentreId: { in: approves } }] : []),
+    ],
+  };
+}
+
+export async function canViewRequest(
+  user: CurrentUser,
+  request: { requesterName: string; costCentreId: string | null; costCentre?: Pick<CostCentre, 'id' | 'ownerName'> | null }
+): Promise<boolean> {
+  if (user.role !== 'REQUESTER' && user.role !== 'BUDGET_OWNER') return true;
+  if (isRequesterOf(user, request)) return true;
+  const costCentre =
+    request.costCentre ??
+    (request.costCentreId ? await prisma.costCentre.findUnique({ where: { id: request.costCentreId } }) : null);
+  return !!costCentre && (await ownerApprovalRight(user, costCentre)).allowed;
 }

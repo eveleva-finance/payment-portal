@@ -28,7 +28,7 @@ export default async function VendorRegisterPage({ searchParams }: { searchParam
         Every new vendor, bank-details change and verification in the period, newest first, with who did it and the
         request the bank details came from.
       </p>
-      <ReportPeriod from={period.from} to={period.to} />
+      <ReportPeriod report="vendor-register" from={period.from} to={period.to} />
 
       <div className="report-stats">
         <div className="report-stat">

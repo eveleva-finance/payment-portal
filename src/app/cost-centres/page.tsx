@@ -2,14 +2,14 @@ import { prisma } from '@/lib/db';
 import { formatDateTime } from '@/lib/labels';
 import CostCentreCreateModal from '@/components/CostCentreCreateModal';
 import CostCentreOwnerAction from '@/components/CostCentreOwnerAction';
-import { requireUser } from '@/lib/auth';
+import { requireRole } from '@/lib/auth';
 import { canManageCostCentres } from '@/lib/permissions';
 import { SUGGESTED_COST_CENTRES } from '@/lib/costCentres';
 
 export const dynamic = 'force-dynamic';
 
 export default async function CostCentresPage() {
-  const me = await requireUser();
+  const me = await requireRole('SUPER_ADMIN');
   const [costCentres, ownerAccounts] = await Promise.all([
     prisma.costCentre.findMany({ orderBy: { name: 'asc' } }),
     prisma.user.findMany({

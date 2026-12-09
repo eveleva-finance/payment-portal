@@ -9,9 +9,13 @@ import { extractInvoice } from '@/lib/extract';
 import { transition, appendEvent } from '@/lib/statemachine';
 import { getCurrentUser } from '@/lib/auth';
 import { detectPayerEntity } from '@/lib/payerEntities';
+import { visibleRequestsWhere } from '@/lib/permissions';
 
 export async function GET() {
-  const requests = await prisma.paymentRequest.findMany({ orderBy: { number: 'desc' } });
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+  const visible = await visibleRequestsWhere(user);
+  const requests = await prisma.paymentRequest.findMany({ where: visible ?? undefined, orderBy: { number: 'desc' } });
   return NextResponse.json(requests);
 }
 

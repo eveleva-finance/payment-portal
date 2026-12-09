@@ -12,7 +12,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from './db';
 import type { CurrentUser } from './auth';
-import { isCeoOrCfo } from './permissions';
+import { canManageRoutingConfig } from './permissions';
 
 export type ConfigValueType = 'number' | 'number_or_null' | 'number_list' | 'string_list';
 
@@ -206,8 +206,8 @@ export interface ConfigChangeSet {
 // two, plus the FC, immediately" (no notification system exists at all
 // here — see README's scope cuts).
 export async function updateConfig(user: CurrentUser, reason: string, changes: ConfigChangeSet) {
-  if (!isCeoOrCfo(user)) {
-    throw new ConfigEditError('Only the CEO or the CFO may edit routing_config');
+  if (!canManageRoutingConfig(user)) {
+    throw new ConfigEditError('Only the CEO, the CFO or a Super Admin may edit the thresholds');
   }
   const trimmedActor = user.name;
   const trimmedReason = reason.trim();

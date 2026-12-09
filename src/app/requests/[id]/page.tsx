@@ -10,6 +10,7 @@ import {
   canVerifyBeneficiary,
   canActAsCfo,
   canMarkPaid,
+  canViewRequest,
 } from '@/lib/permissions';
 import RequestDetail, {
   type SerializedRequest,
@@ -42,7 +43,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     prisma.user.findMany({ where: { role: 'BUDGET_OWNER', active: true }, select: { name: true } }),
     prisma.payerEntity.findMany({ where: { active: true }, orderBy: { name: 'asc' }, select: { id: true, name: true } }),
   ]);
-  if (!request) notFound();
+  if (!request || !(await canViewRequest(me, request))) notFound();
 
   const ownerNames = new Set(budgetOwners.map((u) => u.name.toLowerCase()));
   const costCentres: SerializedCostCentre[] = activeCostCentres.map((cc) => ({
