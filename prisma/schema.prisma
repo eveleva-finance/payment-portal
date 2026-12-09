@@ -168,6 +168,12 @@ model PaymentRequest {
   // Required at confirmation; its owner approves at OWNER_APPROVAL.
   costCentreId String?
   costCentre   CostCentre? @relation(fields: [costCentreId], references: [id])
+
+  // The Provectus legal entity that pays (§3 `payer_entity_id`): detected
+  // from the invoice's bill-to line at upload, changeable by the FC and the
+  // Payment Officer (src/lib/payerEntities.ts). Null until known.
+  payerEntityId String?
+  payerEntity   PayerEntity? @relation(fields: [payerEntityId], references: [id])
   // §5 "An unmapped cost centre never strands a request": set at
   // confirmation when no active Budget Owner user owns the cost centre —
   // the request skips Owner Approval and this flag forces a CFO approval.
@@ -605,4 +611,18 @@ model LoginToken {
   createdAt  DateTime  @default(now())
 
   @@map("login_tokens")
+}
+
+// §3 `payer_entities`: Provectus's own legal entities, one of which pays
+// each request. Simplified for now to a short name and an active flag — the
+// legal name, country, tax ID and name variants are to be added later.
+model PayerEntity {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  requests PaymentRequest[]
+
+  @@map("payer_entities")
 }

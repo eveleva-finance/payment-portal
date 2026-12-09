@@ -8,6 +8,7 @@ import { putObject } from '@/lib/storage';
 import { extractInvoice } from '@/lib/extract';
 import { transition, appendEvent } from '@/lib/statemachine';
 import { getCurrentUser } from '@/lib/auth';
+import { detectPayerEntity } from '@/lib/payerEntities';
 
 export async function GET() {
   const requests = await prisma.paymentRequest.findMany({ orderBy: { number: 'desc' } });
@@ -74,7 +75,8 @@ export async function POST(req: NextRequest) {
 
   let updated;
   try {
-    const { fields, confidence } = await extractInvoice(buffer);
+    const { text, fields, confidence } = await extractInvoice(buffer);
+    const payerEntity = detectPayerEntity(text, await prisma.payerEntity.findMany({ where: { active: true } }));
 
     updated = await transition({
       requestId: id,
@@ -97,10 +99,11 @@ export async function POST(req: NextRequest) {
         amount: fields.amount,
         currency: fields.currency,
         description: fields.description,
+        payerEntity: payerEntity ? { connect: { id: payerEntity.id } } : undefined,
         extractionRaw: fields as unknown as Prisma.InputJsonValue,
         extractionConfidence: confidence as unknown as Prisma.InputJsonValue,
       },
-      changedFields: { extracted: fields },
+      changedFields: { extracted: fields, payerEntity: payerEntity?.name ?? null },
     });
   } catch (err) {
     // A PDF with no readable text layer (e.g. a scan) — the request still

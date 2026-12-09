@@ -32,6 +32,7 @@ import PdfPreview from './PdfPreview';
 import PaymentDatePicker, { defaultPayOn } from './PaymentDatePicker';
 import { formatPayDay, isWorkingDay } from '@/lib/paymentDays';
 import { validateConfirmFields, type ConfirmField, type ConfirmFieldErrors } from '@/lib/confirmValidation';
+import PayerEntityField, { type PayerEntityOption } from './PayerEntityField';
 
 export interface SerializedEvent {
   id: string;
@@ -47,6 +48,7 @@ export interface SerializedEvent {
 
 export interface SerializedRequest {
   id: string;
+  payerEntity: PayerEntityOption | null;
   number: number;
   status: RequestStatus;
   paymentStatus: PaymentStatus | null;
@@ -199,6 +201,7 @@ export interface ViewerRights {
   canVerify: boolean;
   canCfoDecide: boolean;
   canMarkPaid: boolean;
+  canChangePayerEntity: boolean;
 }
 
 function costCentreLabel(cc: SerializedCostCentre): string {
@@ -214,11 +217,13 @@ export default function RequestDetail({
   costCentres,
   vendorTwoVerifierThresholdUsd,
   viewer,
+  payerEntities,
 }: {
   request: SerializedRequest;
   costCentres: SerializedCostCentre[];
   vendorTwoVerifierThresholdUsd: number;
   viewer: ViewerRights;
+  payerEntities: PayerEntityOption[]; // the active ones
 }) {
   return (
     <>
@@ -294,7 +299,7 @@ export default function RequestDetail({
             ))}
 
           {request.status !== 'EXTRACTING' && request.status !== 'AWAITING_CONFIRMATION' && (
-            <ReadOnlyFields request={request} />
+            <ReadOnlyFields request={request} viewer={viewer} payerEntities={payerEntities} />
           )}
 
           {request.status === 'OWNER_APPROVAL' && <OwnerReviewPanel request={request} viewer={viewer} />}
@@ -434,6 +439,13 @@ function ConfirmPanel({
           : "The system pre-filled these fields from the PDF text. Fix anything misread, then confirm."}{' '}
         Fields marked <RequiredMark /> are required.
       </p>
+      <p className="hint">
+        Payer entity:{' '}
+        <strong>
+          <PayerEntityField requestId={request.id} current={request.payerEntity} options={[]} canChange={false} />
+        </strong>
+        {request.payerEntity ? ' — read from the invoice; the FC can change it.' : '.'}
+      </p>
       <form onSubmit={handleConfirm}>
         {error && <div className="error-banner">{error}</div>}
         <div className={fieldRowClass(fieldErrors.costCentreId)}>
@@ -524,7 +536,15 @@ function ConfirmPanel({
   );
 }
 
-function ReadOnlyFields({ request }: { request: SerializedRequest }) {
+function ReadOnlyFields({
+  request,
+  viewer,
+  payerEntities,
+}: {
+  request: SerializedRequest;
+  viewer: ViewerRights;
+  payerEntities: PayerEntityOption[];
+}) {
   return (
     <section className="panel">
       <h2>Request data</h2>
@@ -563,6 +583,17 @@ function ReadOnlyFields({ request }: { request: SerializedRequest }) {
           <tr>
             <th>Cost centre</th>
             <td>{request.costCentre ? `${request.costCentre.name} (${request.costCentre.ownerName})` : '—'}</td>
+          </tr>
+          <tr>
+            <th>Payer entity</th>
+            <td>
+              <PayerEntityField
+                requestId={request.id}
+                current={request.payerEntity}
+                options={payerEntities}
+                canChange={viewer.canChangePayerEntity}
+              />
+            </td>
           </tr>
           {request.mandateState && request.mandateState !== 'NONE' && (
             <tr>

@@ -591,3 +591,8 @@ a.report-stat:hover { background: var(--bg); text-decoration: none; }
 .change-new { background: var(--blue-bg); color: var(--blue); }
 .change-bank { background: var(--amber-bg); color: var(--amber); }
 .change-verified { background: var(--green-bg); color: var(--green); }
+
+/* Payer entity on the request page (src/components/PayerEntityField.tsx). */
+.payer-missing { color: var(--amber); font-weight: 600; }
+.payer-select { height: 32px; padding: 4px 8px; font-size: 13.5px; }
+.payer-select.missing { border-color: var(--amber); background: var(--amber-bg); color: var(--amber); font-weight: 600; }

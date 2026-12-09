@@ -58,6 +58,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     );
   }
 
+  // The FC confirms which Provectus entity pays (§3: "confirmed by the
+  // FC") — detected from the invoice when it could be, chosen here if not.
+  if (action === 'approve' && !current.payerEntityId) {
+    return NextResponse.json({ error: 'Choose the payer entity before approving' }, { status: 409 });
+  }
+
   // §3 payment means: a currency with no active row cannot reach Payment
   // Ready in the full design — simplified here to a hard block on approval,
   // since this demo has no separate payment-execution stage.

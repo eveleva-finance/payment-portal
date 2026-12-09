@@ -56,6 +56,13 @@ export default function SidebarNav({
         </svg>
         Cost Centres
       </Link>
+      <Link href="/payer-entities" className={navClass(pathname, '/payer-entities')}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+          <path d="M4 20V8l8-4 8 4v12" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M3 20h18M8 11v6M12 11v6M16 11v6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+        Payer Entities
+      </Link>
       <Link href="/routing-config" className={navClass(pathname, '/routing-config')}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
           <path d="M4 7h10M17 7h3M4 17h3M10 17h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
