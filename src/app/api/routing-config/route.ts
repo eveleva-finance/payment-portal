@@ -3,9 +3,16 @@ export const runtime = 'nodejs';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { listConfig, updateConfig, ConfigEditError } from '@/lib/routingConfig';
-import { requireApiUser, AuthError } from '@/lib/auth';
+import { requireApiUser, requireApiRole, AuthError } from '@/lib/auth';
+import { ROUTING_CONFIG_ROLES } from '@/lib/permissions';
 
 export async function GET() {
+  try {
+    await requireApiRole([...ROUTING_CONFIG_ROLES]);
+  } catch (err) {
+    if (err instanceof AuthError) return NextResponse.json({ error: err.message }, { status: err.status });
+    throw err;
+  }
   const [config, history] = await Promise.all([
     listConfig(),
     prisma.configVersion.findMany({ orderBy: { id: 'desc' }, take: 20 }),

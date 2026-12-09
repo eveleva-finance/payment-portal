@@ -6,7 +6,7 @@ import SidebarNav from '@/components/SidebarNav';
 import SignedInAs from '@/components/SignedInAs';
 import { getMyTasks } from '@/lib/myTasks';
 import { getCurrentUser } from '@/lib/auth';
-import { canViewReports } from '@/lib/permissions';
+import { canManageRoutingConfig, canViewReports } from '@/lib/permissions';
 import './globals.css';
 
 const publicSans = Public_Sans({
@@ -42,8 +42,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <ProvectusLogo className="sidebar-logo-mark" />
               </Link>
               <SidebarNav
-                showUsersLink={user.role === 'SUPER_ADMIN'}
+                showSuperAdminLinks={user.role === 'SUPER_ADMIN'}
                 showReportsLink={canViewReports(user)}
+                showThresholdsLink={canManageRoutingConfig(user)}
                 requestsWaiting={tasks?.requestIds.length ?? 0}
                 mandatesWaiting={tasks?.mandatesToSignOff ?? 0}
               />

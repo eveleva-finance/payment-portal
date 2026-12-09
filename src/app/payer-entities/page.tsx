@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/db';
 import { requireUser } from '@/lib/auth';
 import { formatDateTime } from '@/lib/labels';
-import { canManageCostCentres } from '@/lib/permissions';
+import { canManagePayerEntities } from '@/lib/permissions';
 import PayerEntityCreateModal from '@/components/PayerEntityCreateModal';
 import PayerEntityActiveAction from '@/components/PayerEntityActiveAction';
 
@@ -14,7 +14,7 @@ export default async function PayerEntitiesPage() {
     orderBy: [{ active: 'desc' }, { name: 'asc' }],
     include: { _count: { select: { requests: true } } },
   });
-  const canManage = canManageCostCentres(me);
+  const canManage = canManagePayerEntities(me);
 
   return (
     <>

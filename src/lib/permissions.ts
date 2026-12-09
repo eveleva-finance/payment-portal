@@ -69,11 +69,26 @@ export function canMarkPaid(user: CurrentUser): boolean {
   return user.role === 'PAYMENT_OFFICER';
 }
 
-// Not specified by the design doc beyond "Finance maintains" the cost
-// centre list — simplified to the FC plus the CEO/CFO, and the Super Admin,
-// who invites budget owners and so has to be able to give them a department.
+// The cost-centre list (and the bank export templates) are the Super
+// Admin's alone — not the design doc's "Finance maintains", narrowed on
+// request; the Super Admin also gives budget owners their department when
+// inviting them.
 export function canManageCostCentres(user: CurrentUser): boolean {
+  return user.role === 'SUPER_ADMIN';
+}
+
+// Payer entities: the FC, the CEO/CFO and the Super Admin (not specified
+// by the design doc).
+export function canManagePayerEntities(user: CurrentUser): boolean {
   return isFinancialController(user) || isCeoOrCfo(user) || user.role === 'SUPER_ADMIN';
+}
+
+// Thresholds (routing_config): §3 says "editable by the CEO and the CFO and
+// by nobody else" — widened on request to the Super Admin as well, and
+// hidden from every other role.
+export const ROUTING_CONFIG_ROLES = ['CEO', 'CFO', 'SUPER_ADMIN'] as const;
+export function canManageRoutingConfig(user: CurrentUser): boolean {
+  return (ROUTING_CONFIG_ROLES as readonly string[]).includes(user.role);
 }
 
 // Reports (§10) are for finance leadership: the FC, CFO / Deputy CFO and

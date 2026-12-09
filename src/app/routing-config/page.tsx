@@ -2,13 +2,13 @@ import { prisma } from '@/lib/db';
 import { listConfig } from '@/lib/routingConfig';
 import { formatDateTime } from '@/lib/labels';
 import RoutingConfigForm from '@/components/RoutingConfigForm';
-import { requireUser } from '@/lib/auth';
-import { isCeoOrCfo } from '@/lib/permissions';
+import { requireRole } from '@/lib/auth';
+import { ROUTING_CONFIG_ROLES } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function RoutingConfigPage() {
-  const me = await requireUser();
+  await requireRole([...ROUTING_CONFIG_ROLES]);
   const [config, history] = await Promise.all([
     listConfig(),
     prisma.configVersion.findMany({ orderBy: { id: 'desc' }, take: 20 }),
@@ -19,12 +19,12 @@ export default async function RoutingConfigPage() {
       <h1>Thresholds &amp; Routing Config</h1>
       <p className="lead">
         The amounts and rules that decide where a request goes — for example, from which amount the CFO has to
-        decide. Only the CEO and the CFO can change them, and every change needs a reason.
+        decide. Only the CEO, the CFO and the Super Admin see and change them, and every change needs a reason.
       </p>
 
       <section className="panel panel-form sticky-list">
         <h2>Current values</h2>
-        <RoutingConfigForm config={config} canEdit={isCeoOrCfo(me)} />
+        <RoutingConfigForm config={config} canEdit />
       </section>
 
       <section className="panel">

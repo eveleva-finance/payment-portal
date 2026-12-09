@@ -10,7 +10,7 @@
 import type { PayerEntity, PaymentRequest } from '@prisma/client';
 import type { CurrentUser } from './auth';
 import { prisma } from './db';
-import { canManageCostCentres } from './permissions';
+import { canManagePayerEntities } from './permissions';
 
 export class PayerEntityInputError extends Error {}
 
@@ -85,12 +85,10 @@ export function listPayerEntities(): Promise<PayerEntity[]> {
   return prisma.payerEntity.findMany({ orderBy: { name: 'asc' } });
 }
 
-// Same people who maintain the cost-centre list (not specified by the
-// design doc; simplified to that rule).
 const MANAGE_DENIED = 'Only the Financial Controller, the CFO, the CEO or a Super Admin may manage payer entities';
 
 export async function createPayerEntity(user: CurrentUser, nameRaw: string): Promise<PayerEntity> {
-  if (!canManageCostCentres(user)) throw new PayerEntityInputError(MANAGE_DENIED);
+  if (!canManagePayerEntities(user)) throw new PayerEntityInputError(MANAGE_DENIED);
   const name = nameRaw.trim();
   if (!name) throw new PayerEntityInputError('Enter the payer entity name');
   if (name.length > 120) throw new PayerEntityInputError('The name is too long (120 characters max)');
@@ -102,7 +100,7 @@ export async function createPayerEntity(user: CurrentUser, nameRaw: string): Pro
 // Deactivated entities leave the dropdowns and detection; requests that
 // already name one keep it.
 export async function setPayerEntityActive(user: CurrentUser, id: string, active: boolean): Promise<PayerEntity> {
-  if (!canManageCostCentres(user)) throw new PayerEntityInputError(MANAGE_DENIED);
+  if (!canManagePayerEntities(user)) throw new PayerEntityInputError(MANAGE_DENIED);
   const entity = await prisma.payerEntity.findUnique({ where: { id } });
   if (!entity) throw new PayerEntityInputError('Payer entity not found');
   return prisma.payerEntity.update({ where: { id }, data: { active } });

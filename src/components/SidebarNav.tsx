@@ -22,13 +22,15 @@ function Waiting({ count, what }: { count: number; what: string }) {
 }
 
 export default function SidebarNav({
-  showUsersLink,
+  showSuperAdminLinks,
   showReportsLink,
+  showThresholdsLink,
   requestsWaiting,
   mandatesWaiting,
 }: {
-  showUsersLink: boolean;
+  showSuperAdminLinks: boolean; // Users, Cost Centres, Export Templates
   showReportsLink: boolean;
+  showThresholdsLink: boolean; // CEO, CFO, Super Admin
   requestsWaiting: number;
   mandatesWaiting: number;
 }) {
@@ -42,20 +44,24 @@ export default function SidebarNav({
         Requests
         <Waiting count={requestsWaiting} what={requestsWaiting === 1 ? 'request' : 'requests'} />
       </Link>
-      <Link href="/bank-export-templates" className={navClass(pathname, '/bank-export-templates')}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-          <rect x="4" y="5" width="16" height="14" rx="1.5" stroke="currentColor" strokeWidth="1.6" />
-          <path d="M4 9.5h16M8 13h3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-        Export Templates
-      </Link>
-      <Link href="/cost-centres" className={navClass(pathname, '/cost-centres')}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-          <path d="M4 20V10l8-6 8 6v10" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-          <path d="M9 20v-6h6v6" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-        </svg>
-        Cost Centres
-      </Link>
+      {showSuperAdminLinks && (
+        <>
+          <Link href="/bank-export-templates" className={navClass(pathname, '/bank-export-templates')}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+              <rect x="4" y="5" width="16" height="14" rx="1.5" stroke="currentColor" strokeWidth="1.6" />
+              <path d="M4 9.5h16M8 13h3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+            Export Templates
+          </Link>
+          <Link href="/cost-centres" className={navClass(pathname, '/cost-centres')}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+              <path d="M4 20V10l8-6 8 6v10" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+              <path d="M9 20v-6h6v6" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+            </svg>
+            Cost Centres
+          </Link>
+        </>
+      )}
       <Link href="/payer-entities" className={navClass(pathname, '/payer-entities')}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
           <path d="M4 20V8l8-4 8 4v12" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
@@ -63,14 +69,16 @@ export default function SidebarNav({
         </svg>
         Payer Entities
       </Link>
-      <Link href="/routing-config" className={navClass(pathname, '/routing-config')}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-          <path d="M4 7h10M17 7h3M4 17h3M10 17h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-          <circle cx="14" cy="7" r="2" stroke="currentColor" strokeWidth="1.8" />
-          <circle cx="7" cy="17" r="2" stroke="currentColor" strokeWidth="1.8" />
-        </svg>
-        Thresholds
-      </Link>
+      {showThresholdsLink && (
+        <Link href="/routing-config" className={navClass(pathname, '/routing-config')}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+            <path d="M4 7h10M17 7h3M4 17h3M10 17h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            <circle cx="14" cy="7" r="2" stroke="currentColor" strokeWidth="1.8" />
+            <circle cx="7" cy="17" r="2" stroke="currentColor" strokeWidth="1.8" />
+          </svg>
+          Thresholds
+        </Link>
+      )}
       <Link href="/mandates" className={navClass(pathname, '/mandates')}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
           <path d="M4 12h16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -87,7 +95,7 @@ export default function SidebarNav({
         </svg>
         Delegation
       </Link>
-      {showUsersLink && (
+      {showSuperAdminLinks && (
         <Link href="/users" className={navClass(pathname, '/users')}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
             <circle cx="9" cy="8" r="3" stroke="currentColor" strokeWidth="1.6" />
