@@ -25,7 +25,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ repo
     from: req.nextUrl.searchParams.get('from') ?? undefined,
     to: req.nextUrl.searchParams.get('to') ?? undefined,
   });
-  const filters = reportFilters(Object.fromEntries(req.nextUrl.searchParams));
+  const filters = reportFilters(report as ReportKey, Object.fromEntries(req.nextUrl.searchParams));
   const fileName = `${report}_${period.from}_${period.to}.${format}`;
   const body =
     format === 'xlsx'

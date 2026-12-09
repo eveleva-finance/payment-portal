@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth';
 import { formatDateTime } from '@/lib/labels';
-import { reportFilterOptions, reportFilters, reportPeriod, vendorRegister } from '@/lib/reports';
-import ReportFilters from '@/components/ReportFilters';
+import { filterChips, reportFilters, reportPeriod, VENDOR_CHANGES, vendorRegister } from '@/lib/reports';
+import ReportToolbar from '@/components/ReportToolbar';
+import ColumnFilter from '@/components/ColumnFilter';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,9 +22,9 @@ export default async function VendorRegisterPage({
   await requireRole(['FINANCIAL_CONTROLLER', 'CFO', 'DEPUTY_CFO', 'CEO', 'SUPER_ADMIN']);
   const params = await searchParams;
   const period = reportPeriod({ from: params.from as string | undefined, to: params.to as string | undefined });
-  const filters = reportFilters(params);
-  const { rows, summary } = await vendorRegister(period, filters);
-  const options = await reportFilterOptions();
+  const filters = reportFilters('vendor-register', params);
+  const { rows, summary, options } = await vendorRegister(period, filters);
+  const chips = await filterChips('vendor-register', filters);
 
   return (
     <>
@@ -35,14 +36,7 @@ export default async function VendorRegisterPage({
         Every new vendor, bank-details change and verification in the period, newest first, with who did it and the
         request the bank details came from.
       </p>
-      <ReportFilters
-        report="vendor-register"
-        from={period.from}
-        to={period.to}
-        initial={filters}
-        options={options}
-        vendorOnly
-      />
+      <ReportToolbar report="vendor-register" from={period.from} to={period.to} chips={chips} />
 
       <div className="report-stats">
         <div className="report-stat">
@@ -65,48 +59,63 @@ export default async function VendorRegisterPage({
 
       <section className="panel">
         <h2>Changes in the period</h2>
-        {rows.length === 0 ? (
-          <div className="empty-state">No vendor changes in this period.</div>
-        ) : (
-          <table className="report-table">
-            <thead>
+        <table className="report-table">
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>
+                <ColumnFilter label="Vendor" kind={{ type: 'text', param: 'q', placeholder: 'Vendor name contains…' }} />
+              </th>
+              <th>
+                <ColumnFilter
+                  label="Change"
+                  kind={{ type: 'select', param: 'change', options: VENDOR_CHANGES.map((c) => ({ value: c, label: c })) }}
+                />
+              </th>
+              <th>Bank details</th>
+              <th>
+                <ColumnFilter
+                  label="By"
+                  kind={{ type: 'select', param: 'by', options: options.by.map((n) => ({ value: n, label: n })) }}
+                />
+              </th>
+              <th>Evidence</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
               <tr>
-                <th>When</th>
-                <th>Vendor</th>
-                <th>Change</th>
-                <th>Bank details</th>
-                <th>By</th>
-                <th>Evidence</th>
+                <td colSpan={6} className="empty-row">
+                  No vendor changes match.
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={i}>
-                  <td className="nowrap">{formatDateTime(r.at)}</td>
-                  <td>{r.vendor}</td>
-                  <td>
-                    <span className={`change-pill ${CHANGE_CLASS[r.change]}`}>{r.change}</span>
-                  </td>
-                  <td className="mono">
-                    {r.details}
-                    {r.previous && <div className="muted small">was: {r.previous}</div>}
-                  </td>
-                  <td>{r.by}</td>
-                  <td>
-                    {r.evidence ? (
-                      <Link href={`/requests/${r.evidence.requestId}`}>
-                        Request #{r.evidence.number}
-                        {r.evidence.fileName && <div className="muted small">{r.evidence.fileName}</div>}
-                      </Link>
-                    ) : (
-                      <span className="muted">—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+            )}
+            {rows.map((r, i) => (
+              <tr key={i}>
+                <td className="nowrap">{formatDateTime(r.at)}</td>
+                <td>{r.vendor}</td>
+                <td>
+                  <span className={`change-pill ${CHANGE_CLASS[r.change]}`}>{r.change}</span>
+                </td>
+                <td className="mono">
+                  {r.details}
+                  {r.previous && <div className="muted small">was: {r.previous}</div>}
+                </td>
+                <td>{r.by}</td>
+                <td>
+                  {r.evidence ? (
+                    <Link href={`/requests/${r.evidence.requestId}`}>
+                      Request #{r.evidence.number}
+                      {r.evidence.fileName && <div className="muted small">{r.evidence.fileName}</div>}
+                    </Link>
+                  ) : (
+                    <span className="muted">—</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </section>
     </>
   );

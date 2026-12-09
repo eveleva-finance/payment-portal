@@ -6,7 +6,6 @@
 
 import ExcelJS from 'exceljs';
 import { formatDate, formatDateTime, PAYMENT_STATUS_LABELS, STATUS_LABELS } from './labels';
-import { prisma } from './db';
 import {
   approvalPerformance,
   costCentreSpend,
@@ -14,6 +13,7 @@ import {
   vendorRegister,
   type Period,
   type ReportFilters,
+  filterChips,
 } from './reports';
 
 export const REPORTS = {
@@ -167,25 +167,13 @@ async function sheetsFor(report: ReportKey, period: Period, filters: ReportFilte
 }
 
 // "Period: … · Cost centre: IT · …" — what the export covers, on its first lines.
-async function scopeLine(period: Period, f: ReportFilters): Promise<string> {
-  const costCentre = f.costCentre
-    ? (await prisma.costCentre.findUnique({ where: { id: f.costCentre }, select: { name: true } }))?.name
-    : null;
-  return [
-    `Period: ${periodLabel(period)}`,
-    f.q && `Search: "${f.q}"`,
-    costCentre && `Cost centre: ${costCentre}`,
-    f.requester && `Requester: ${f.requester}`,
-    f.currency && `Currency: ${f.currency}`,
-    f.amount && `Amount: ${f.amount}`,
-    (f.amountMin || f.amountMax) && `Amount: ${f.amountMin || '…'} – ${f.amountMax || '…'}`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+async function scopeLine(report: ReportKey, period: Period, f: ReportFilters): Promise<string> {
+  const chips = await filterChips(report, f);
+  return [`Period: ${periodLabel(period)}`, ...chips.map((c) => c.label)].join(' · ');
 }
 
 export async function reportXlsx(report: ReportKey, period: Period, filters: ReportFilters): Promise<Buffer> {
-  const scope = await scopeLine(period, filters);
+  const scope = await scopeLine(report, period, filters);
   const book = new ExcelJS.Workbook();
   for (const sheet of await sheetsFor(report, period, filters)) {
     const ws = book.addWorksheet(sheet.name);
@@ -214,7 +202,7 @@ const csvCell = (v: Cell) => {
 // With a byte-order mark so Excel reads Cyrillic correctly; Google Sheets
 // imports it as is (File → Import).
 export async function reportCsv(report: ReportKey, period: Period, filters: ReportFilters): Promise<string> {
-  const lines: string[] = [csvCell(REPORTS[report]), csvCell(await scopeLine(period, filters))];
+  const lines: string[] = [csvCell(REPORTS[report]), csvCell(await scopeLine(report, period, filters))];
   for (const sheet of await sheetsFor(report, period, filters)) {
     lines.push('', csvCell(sheet.name), sheet.columns.map(csvCell).join(','));
     sheet.rows.forEach((r) => lines.push(r.map(csvCell).join(',')));

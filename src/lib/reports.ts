@@ -15,10 +15,10 @@
 // Periods are whole days in UTC. Downloads (Excel / CSV) are in
 // reportExport.ts; the full design's scheduled publication isn't built.
 
-import type { Prisma, RequestStatus } from '@prisma/client';
+import type { RequestStatus } from '@prisma/client';
 import { prisma } from './db';
-import { ownerOf } from './labels';
-import { requestFilterWhere, type RequestFilterInput } from './requestFilters';
+import { ownerOf, STATUS_LABELS } from './labels';
+import { requestFilterWhere } from './requestFilters';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -35,30 +35,72 @@ export function reportPeriod(params: { from?: string; to?: string }, now = new D
   return from <= to ? { from, to } : { from: to, to: from };
 }
 
-// The filters a report can take besides its period — the same ones, with
-// the same meaning, as on the Requests list (src/lib/requestFilters.ts).
-// The vendor register only uses `q` (vendor name).
-export const REPORT_FILTER_KEYS = ['q', 'costCentre', 'requester', 'currency', 'amount', 'amountMin', 'amountMax'] as const;
-export type ReportFilters = Record<(typeof REPORT_FILTER_KEYS)[number], string>;
+// Each report's column filters — set from the table headers, Excel-style
+// (src/components/ColumnFilter.tsx), and kept in the URL like the period.
+// '' means "not filtered". Cost Centre Spend's request filters mean the
+// same as on the Requests list (src/lib/requestFilters.ts).
+export const REPORT_FILTERS = {
+  'approval-performance': ['stage', 'person'],
+  'cost-centre-spend': ['costCentre', 'currency', 'requester', 'q', 'amount', 'amountMin', 'amountMax', 'status', 'payerEntity'],
+  'vendor-register': ['q', 'change', 'by'],
+} as const;
+export type ReportName = keyof typeof REPORT_FILTERS;
+export type ReportFilters = Record<string, string>;
 
-export function reportFilters(params: Partial<Record<string, string | string[]>>): ReportFilters {
+export function reportFilters(report: ReportName, params: Partial<Record<string, string | string[]>>): ReportFilters {
   const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v.trim() : '');
-  return Object.fromEntries(REPORT_FILTER_KEYS.map((k) => [k, one(params[k])])) as ReportFilters;
+  return Object.fromEntries(REPORT_FILTERS[report].map((k) => [k, one(params[k])]));
 }
 
-const requestsWhere = (f: ReportFilters): Prisma.PaymentRequestWhereInput => requestFilterWhere(f as RequestFilterInput);
+const REQUEST_STATUSES: RequestStatus[] = ['AWAITING_CONFIRMATION', 'OWNER_APPROVAL', 'FC_REVIEW', 'CFO_DECISION', 'APPROVED', 'REJECTED'];
+export const VENDOR_CHANGES = ['New vendor', 'Bank details changed', 'Verified', 'Second verification'] as const;
 
-// What the filter dropdowns offer.
-export async function reportFilterOptions() {
-  const [costCentres, requesters, currencies] = await Promise.all([
+// The active filters as removable chips ("Cost centre: IT"), with the URL
+// params each one clears — for the toolbar, the printed page and the
+// first line of an export.
+export async function filterChips(report: ReportName, f: ReportFilters): Promise<{ label: string; params: string[] }[]> {
+  const chips: { label: string; params: string[] }[] = [];
+  const chip = (label: string, ...params: string[]) => chips.push({ label, params });
+  if (report === 'approval-performance') {
+    if (f.stage) chip(`Stage: ${STAGES.find((s) => s.key === f.stage)?.label ?? f.stage}`, 'stage');
+    if (f.person) chip(`Person: ${f.person}`, 'person');
+  } else if (report === 'vendor-register') {
+    if (f.q) chip(`Vendor: "${f.q}"`, 'q');
+    if (f.change) chip(`Change: ${f.change}`, 'change');
+    if (f.by) chip(`By: ${f.by}`, 'by');
+  } else {
+    if (f.costCentre) {
+      const cc = await prisma.costCentre.findUnique({ where: { id: f.costCentre }, select: { name: true } });
+      chip(`Cost centre: ${cc?.name ?? '—'}`, 'costCentre');
+    }
+    if (f.currency) chip(`Currency: ${f.currency}`, 'currency');
+    if (f.requester) chip(`Requester: ${f.requester}`, 'requester');
+    if (f.q) chip(`Vendor: "${f.q}"`, 'q');
+    if (f.amount) chip(`Amount: ${f.amount}`, 'amount');
+    else if (f.amountMin || f.amountMax) chip(`Amount: ${f.amountMin || '…'} – ${f.amountMax || '…'}`, 'amountMin', 'amountMax');
+    if (f.status) chip(`Status: ${STATUS_LABELS[f.status as RequestStatus] ?? f.status}`, 'status');
+    if (f.payerEntity) {
+      const pe = f.payerEntity === 'none' ? null : await prisma.payerEntity.findUnique({ where: { id: f.payerEntity }, select: { name: true } });
+      chip(`Payer entity: ${pe?.name ?? 'Not set'}`, 'payerEntity');
+    }
+  }
+  return chips;
+}
+
+// What Cost Centre Spend's column filters offer.
+export async function spendFilterOptions() {
+  const [costCentres, requesters, currencies, payerEntities] = await Promise.all([
     prisma.costCentre.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
     prisma.paymentRequest.findMany({ distinct: ['requesterName'], select: { requesterName: true }, orderBy: { requesterName: 'asc' } }),
     prisma.paymentRequest.findMany({ distinct: ['currency'], where: { currency: { not: null } }, select: { currency: true }, orderBy: { currency: 'asc' } }),
+    prisma.payerEntity.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
   ]);
   return {
-    costCentres,
-    requesters: requesters.map((r) => r.requesterName),
-    currencies: currencies.map((c) => c.currency!).filter(Boolean),
+    costCentres: costCentres.map((c) => ({ value: c.id, label: c.name })),
+    requesters: requesters.map((r) => ({ value: r.requesterName, label: r.requesterName })),
+    currencies: currencies.filter((c) => c.currency).map((c) => ({ value: c.currency!, label: c.currency! })),
+    statuses: REQUEST_STATUSES.map((st) => ({ value: st, label: STATUS_LABELS[st] })),
+    payerEntities: [...payerEntities.map((p) => ({ value: p.id, label: p.name })), { value: 'none', label: 'Not set' }],
   };
 }
 
@@ -135,7 +177,7 @@ const median = (xs: number[]) => {
 export async function approvalPerformance(period: Period, filters: ReportFilters, now = new Date()) {
   const bounds = periodBounds(period);
   const events = await prisma.requestEvent.findMany({
-    where: { OR: [{ toStatus: { not: null } }, { eventType: 'paid' }], request: requestsWhere(filters) },
+    where: { OR: [{ toStatus: { not: null } }, { eventType: 'paid' }] },
     select: { requestId: true, seq: true, eventType: true, fromStatus: true, toStatus: true, actor: true, occurredAt: true },
     orderBy: [{ requestId: 'asc' }, { seq: 'asc' }],
   });
@@ -208,7 +250,13 @@ export async function approvalPerformance(period: Period, filters: ReportFilters
     }))
     .sort((a, b) => a.stage.localeCompare(b.stage) || b.decisions - a.decisions);
 
-  return { stages, people };
+  // Column filters: a stage (both tables) and a person.
+  const stageLabel = STAGES.find((x) => x.key === filters.stage)?.label;
+  return {
+    stages: filters.stage ? stages.filter((s) => s.key === filters.stage) : stages,
+    people: people.filter((p) => (!stageLabel || p.stage === stageLabel) && (!filters.person || p.actor === filters.person)),
+    options: { people: [...new Set(people.map((p) => p.actor))].sort() },
+  };
 }
 
 // ---------------------------------------------------------------- vendor register
@@ -272,6 +320,9 @@ export async function vendorRegister(period: Period, filters: ReportFilters) {
     }
   }
   rows.sort((a, b) => b.at.getTime() - a.at.getTime());
+  // Column filters on the type of change and who made it (the vendor one is in the query).
+  const byOptions = [...new Set(rows.map((r) => r.by))].sort();
+  const shown = rows.filter((r) => (!filters.change || r.change === filters.change) && (!filters.by || r.by === filters.by));
 
   const unverifiedNow = await prisma.beneficiary.count({
     where: {
@@ -281,13 +332,14 @@ export async function vendorRegister(period: Period, filters: ReportFilters) {
     },
   });
   return {
-    rows,
+    rows: shown,
     summary: {
-      newVendors: rows.filter((r) => r.change === 'New vendor').length,
-      changes: rows.filter((r) => r.change === 'Bank details changed').length,
-      verifications: rows.filter((r) => r.change === 'Verified' || r.change === 'Second verification').length,
+      newVendors: shown.filter((r) => r.change === 'New vendor').length,
+      changes: shown.filter((r) => r.change === 'Bank details changed').length,
+      verifications: shown.filter((r) => r.change === 'Verified' || r.change === 'Second verification').length,
       unverifiedNow,
     },
+    options: { by: byOptions },
   };
 }
 
@@ -334,7 +386,14 @@ const cents = (amount: unknown) => (amount === null || amount === undefined ? 0 
 
 export async function costCentreSpend(period: Period, filters: ReportFilters) {
   const requests = await prisma.paymentRequest.findMany({
-    where: { AND: [{ createdAt: periodBounds(period) }, requestsWhere(filters)] },
+    where: {
+      AND: [
+        { createdAt: periodBounds(period) },
+        requestFilterWhere(filters),
+        ...(REQUEST_STATUSES.includes(filters.status as RequestStatus) ? [{ status: filters.status as RequestStatus }] : []),
+        ...(filters.payerEntity ? [{ payerEntityId: filters.payerEntity === 'none' ? null : filters.payerEntity }] : []),
+      ],
+    },
     include: {
       costCentre: true,
       payerEntity: true,
