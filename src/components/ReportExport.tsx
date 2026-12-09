@@ -72,17 +72,11 @@ export default function ReportExport({ report, from, to }: { report: string; fro
           </div>
           <a role="menuitem" href={href('xlsx')} download onClick={() => setOpen(false)}>
             <span className="file-badge xlsx">XLSX</span>
-            <span className="export-text">
-              <span className="export-label">Excel workbook</span>
-              <span className="export-hint">One sheet per table</span>
-            </span>
+            <span className="export-label">Excel workbook</span>
           </a>
           <a role="menuitem" href={href('csv')} download onClick={() => setOpen(false)}>
             <span className="file-badge csv">CSV</span>
-            <span className="export-text">
-              <span className="export-label">CSV file</span>
-              <span className="export-hint">For Google Sheets and other tools</span>
-            </span>
+            <span className="export-label">CSV file</span>
           </a>
           <div className="export-divider" role="separator" />
           <button
@@ -94,10 +88,7 @@ export default function ReportExport({ report, from, to }: { report: string; fro
             }}
           >
             <span className="file-badge pdf">PDF</span>
-            <span className="export-text">
-              <span className="export-label">Print or save as PDF</span>
-              <span className="export-hint">Opens the print dialog</span>
-            </span>
+            <span className="export-label">Print or save as PDF</span>
           </button>
         </div>
       )}
