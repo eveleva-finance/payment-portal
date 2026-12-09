@@ -18,13 +18,14 @@ import RequestDetail, {
   type ViewerRights,
 } from '@/components/RequestDetail';
 import { ownerOf } from '@/lib/labels';
+import { canChangePayerEntity } from '@/lib/payerEntities';
 
 export const dynamic = 'force-dynamic';
 
 export default async function RequestPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const me = await requireUser();
-  const [request, activeCostCentres, vendorTwoVerifierThresholdUsd, budgetOwners] = await Promise.all([
+  const [request, activeCostCentres, vendorTwoVerifierThresholdUsd, budgetOwners, payerEntities] = await Promise.all([
     prisma.paymentRequest.findUnique({
       where: { id },
       include: {
@@ -33,11 +34,13 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
         paymentInstruction: true,
         costCentre: true,
         mandate: true,
+        payerEntity: true,
       },
     }),
     prisma.costCentre.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
     getConfigValue<number>('vendor_two_verifier_threshold_usd'),
     prisma.user.findMany({ where: { role: 'BUDGET_OWNER', active: true }, select: { name: true } }),
+    prisma.payerEntity.findMany({ where: { active: true }, orderBy: { name: 'asc' }, select: { id: true, name: true } }),
   ]);
   if (!request) notFound();
 
@@ -61,6 +64,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     canVerify: canVerifyBeneficiary(me, request),
     canCfoDecide: await canActAsCfo(me),
     canMarkPaid: canMarkPaid(me),
+    canChangePayerEntity: canChangePayerEntity(me, request),
   };
   const approvedEvent = [...request.events].reverse().find((e) => e.toStatus === 'APPROVED');
 
@@ -78,6 +82,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
 
   const serialized: SerializedRequest = {
     id: request.id,
+    payerEntity: request.payerEntity ? { id: request.payerEntity.id, name: request.payerEntity.name } : null,
     number: request.number,
     status: request.status,
     paymentStatus: request.paymentStatus,
@@ -172,6 +177,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
       costCentres={costCentres}
       vendorTwoVerifierThresholdUsd={vendorTwoVerifierThresholdUsd}
       viewer={viewer}
+      payerEntities={payerEntities}
     />
   );
 }

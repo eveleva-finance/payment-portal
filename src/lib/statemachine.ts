@@ -3,7 +3,7 @@
 // Every transition writes a request_events row in the same DB transaction,
 // and the row is append-only (enforced by a trigger — see migration.sql).
 
-import { Prisma, RequestStatus } from '@prisma/client';
+import { PaymentStatus, Prisma, RequestStatus } from '@prisma/client';
 import { prisma } from './db';
 
 const ALLOWED: Record<RequestStatus, RequestStatus[]> = {
@@ -151,6 +151,42 @@ export async function markPaid(opts: { requestId: string; paidOn: string; actor:
         eventType: 'paid',
         actor: opts.actor,
         comment: `Payment made on ${opts.paidOn}.`,
+      },
+    });
+    return updated;
+  });
+}
+
+// Changing a request's payer entity (src/lib/payerEntities.ts): the update
+// and its journal row in one transaction, with the right to change it
+// re-checked under the row lock so it can't race a status change. Not a
+// status change. Simplification: unlike §9's "Approved is immutable in its
+// financial fields", a change while the payment is pending doesn't void
+// the approvals — it's journalled instead.
+export async function changePayerEntity(opts: {
+  requestId: string;
+  payerEntityId: string;
+  actor: string;
+  allowed: (request: { status: RequestStatus; paymentStatus: PaymentStatus | null }) => boolean;
+}) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT id FROM payment_requests WHERE id = ${opts.requestId} FOR UPDATE`;
+    const current = await tx.paymentRequest.findUnique({ where: { id: opts.requestId }, include: { payerEntity: true } });
+    if (!current) throw new PaymentError('Request not found', 409);
+    if (!opts.allowed(current)) throw new PaymentError('You can’t change the payer entity of this request now', 409);
+    const next = await tx.payerEntity.findUnique({ where: { id: opts.payerEntityId } });
+    if (!next || !next.active) throw new PaymentError('Choose an active payer entity', 400);
+    if (current.payerEntityId === next.id) return current;
+
+    const updated = await tx.paymentRequest.update({ where: { id: opts.requestId }, data: { payerEntityId: next.id } });
+    const seq = (await tx.requestEvent.count({ where: { requestId: opts.requestId } })) + 1;
+    await tx.requestEvent.create({
+      data: {
+        requestId: opts.requestId,
+        seq,
+        eventType: 'payer_entity_changed',
+        actor: opts.actor,
+        changedFields: { payerEntity: { from: current.payerEntity?.name ?? null, to: next.name } },
       },
     });
     return updated;

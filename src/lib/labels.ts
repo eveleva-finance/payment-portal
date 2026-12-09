@@ -52,6 +52,7 @@ export const EVENT_LABELS: Record<string, string> = {
   beneficiary_second_verified: 'Beneficiary second-verified',
   payment_instruction_built: 'Payment instruction built',
   paid: 'Marked as paid',
+  payer_entity_changed: 'Payer entity changed',
 };
 
 export function eventLabel(eventType: string): string {
