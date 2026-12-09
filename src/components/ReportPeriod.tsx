@@ -29,7 +29,7 @@ export default function ReportPeriod({ report, from, to }: { report: string; fro
         Period: {show(from)} – {show(to)}
       </p>
       <form className="report-period" onSubmit={apply}>
-        <div>
+        <div className="report-period-field">
           <label htmlFor="report-period">Period</label>
           <DateRangeField
             id="report-period"
