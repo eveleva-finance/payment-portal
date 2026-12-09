@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth';
-import { approvalPerformance, formatDuration, reportPeriod } from '@/lib/reports';
-import ReportPeriod from '@/components/ReportPeriod';
+import { approvalPerformance, formatDuration, reportFilterOptions, reportFilters, reportPeriod } from '@/lib/reports';
+import ReportFilters from '@/components/ReportFilters';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,11 +10,14 @@ const dur = (ms: number | null) => (ms === null ? '—' : formatDuration(ms));
 export default async function ApprovalPerformancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireRole(['FINANCIAL_CONTROLLER', 'CFO', 'DEPUTY_CFO', 'CEO', 'SUPER_ADMIN']);
-  const period = reportPeriod(await searchParams);
-  const { stages, people } = await approvalPerformance(period);
+  const params = await searchParams;
+  const period = reportPeriod({ from: params.from as string | undefined, to: params.to as string | undefined });
+  const filters = reportFilters(params);
+  const { stages, people } = await approvalPerformance(period, filters);
+  const options = await reportFilterOptions();
 
   return (
     <>
@@ -27,7 +30,13 @@ export default async function ApprovalPerformancePage({
         cover decisions made in the period; &ldquo;Waiting now&rdquo; is as of today. Times are calendar time, weekends
         included.
       </p>
-      <ReportPeriod report="approval-performance" from={period.from} to={period.to} />
+      <ReportFilters
+        report="approval-performance"
+        from={period.from}
+        to={period.to}
+        initial={filters}
+        options={options}
+      />
 
       <section className="panel">
         <h2>By stage</h2>

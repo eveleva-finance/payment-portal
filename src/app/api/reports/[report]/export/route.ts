@@ -3,10 +3,10 @@ export const runtime = 'nodejs';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireApiUser, AuthError } from '@/lib/auth';
 import { canViewReports } from '@/lib/permissions';
-import { reportPeriod } from '@/lib/reports';
+import { reportFilters, reportPeriod } from '@/lib/reports';
 import { REPORTS, reportCsv, reportXlsx, type ReportKey } from '@/lib/reportExport';
 
-// A report for ?from=&to= as a download: ?format=xlsx (Excel) or csv.
+// A report for ?from=&to= and the report filters as a download: ?format=xlsx (Excel) or csv.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ report: string }> }) {
   const { report } = await params;
   try {
@@ -25,9 +25,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ repo
     from: req.nextUrl.searchParams.get('from') ?? undefined,
     to: req.nextUrl.searchParams.get('to') ?? undefined,
   });
+  const filters = reportFilters(Object.fromEntries(req.nextUrl.searchParams));
   const fileName = `${report}_${period.from}_${period.to}.${format}`;
   const body =
-    format === 'xlsx' ? await reportXlsx(report as ReportKey, period) : await reportCsv(report as ReportKey, period);
+    format === 'xlsx'
+      ? await reportXlsx(report as ReportKey, period, filters)
+      : await reportCsv(report as ReportKey, period, filters);
   return new NextResponse(body as unknown as BodyInit, {
     headers: {
       'Content-Type':

@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth';
 import { formatDate, formatMoney, PAYMENT_STATUS_LABELS, STATUS_LABELS } from '@/lib/labels';
-import { costCentreSpend, reportPeriod, type SpendRow } from '@/lib/reports';
-import ReportPeriod from '@/components/ReportPeriod';
+import { costCentreSpend, reportFilterOptions, reportFilters, reportPeriod, type SpendRow } from '@/lib/reports';
+import ReportFilters from '@/components/ReportFilters';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,11 +25,14 @@ function SpendCells({ row }: { row: SpendRow }) {
 export default async function CostCentreSpendPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireRole(['FINANCIAL_CONTROLLER', 'CFO', 'DEPUTY_CFO', 'CEO', 'SUPER_ADMIN']);
-  const period = reportPeriod(await searchParams);
-  const { byCostCentre, totals, requests } = await costCentreSpend(period);
+  const params = await searchParams;
+  const period = reportPeriod({ from: params.from as string | undefined, to: params.to as string | undefined });
+  const filters = reportFilters(params);
+  const { byCostCentre, totals, requests } = await costCentreSpend(period, filters);
+  const options = await reportFilterOptions();
 
   return (
     <>
@@ -41,7 +44,7 @@ export default async function CostCentreSpendPage({
         Requests submitted in the period, by cost centre: what was approved and paid, what is still in approval, and
         what was rejected. Amounts are per currency — they are never added across currencies.
       </p>
-      <ReportPeriod report="cost-centre-spend" from={period.from} to={period.to} />
+      <ReportFilters report="cost-centre-spend" from={period.from} to={period.to} initial={filters} options={options} />
 
       <section className="panel">
         <h2>By cost centre</h2>

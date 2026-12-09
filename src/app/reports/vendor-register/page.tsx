@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth';
 import { formatDateTime } from '@/lib/labels';
-import { reportPeriod, vendorRegister } from '@/lib/reports';
-import ReportPeriod from '@/components/ReportPeriod';
+import { reportFilterOptions, reportFilters, reportPeriod, vendorRegister } from '@/lib/reports';
+import ReportFilters from '@/components/ReportFilters';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,10 +13,17 @@ const CHANGE_CLASS: Record<string, string> = {
   'Second verification': 'change-verified',
 };
 
-export default async function VendorRegisterPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
+export default async function VendorRegisterPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await requireRole(['FINANCIAL_CONTROLLER', 'CFO', 'DEPUTY_CFO', 'CEO', 'SUPER_ADMIN']);
-  const period = reportPeriod(await searchParams);
-  const { rows, summary } = await vendorRegister(period);
+  const params = await searchParams;
+  const period = reportPeriod({ from: params.from as string | undefined, to: params.to as string | undefined });
+  const filters = reportFilters(params);
+  const { rows, summary } = await vendorRegister(period, filters);
+  const options = await reportFilterOptions();
 
   return (
     <>
@@ -28,7 +35,14 @@ export default async function VendorRegisterPage({ searchParams }: { searchParam
         Every new vendor, bank-details change and verification in the period, newest first, with who did it and the
         request the bank details came from.
       </p>
-      <ReportPeriod report="vendor-register" from={period.from} to={period.to} />
+      <ReportFilters
+        report="vendor-register"
+        from={period.from}
+        to={period.to}
+        initial={filters}
+        options={options}
+        vendorOnly
+      />
 
       <div className="report-stats">
         <div className="report-stat">

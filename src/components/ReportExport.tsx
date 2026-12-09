@@ -2,12 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-const show = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
-
-// "Export" on a report: downloads the period on screen as Excel or CSV, or
+// "Export" on a report: downloads what is on screen (period and filters) as Excel or CSV, or
 // prints it (the browser's "Save as PDF"). A standard menu button — opens
 // below, aligned to its right edge; Escape or a click outside closes it.
-export default function ReportExport({ report, from, to }: { report: string; from: string; to: string }) {
+export default function ReportExport({ report, query, label }: { report: string; query: string; label: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -25,7 +23,7 @@ export default function ReportExport({ report, from, to }: { report: string; fro
     };
   }, [open]);
 
-  const href = (format: string) => `/api/reports/${report}/export?format=${format}&from=${from}&to=${to}`;
+  const href = (format: string) => `/api/reports/${report}/export?format=${format}&${query}`;
 
   return (
     <div className="export-menu" ref={ref}>
@@ -67,9 +65,7 @@ export default function ReportExport({ report, from, to }: { report: string; fro
       </button>
       {open && (
         <div className="export-pop" role="menu" aria-label="Export this report">
-          <div className="export-head">
-            Export {show(from)} – {show(to)}
-          </div>
+          <div className="export-head">Export {label}</div>
           <a role="menuitem" href={href('xlsx')} download onClick={() => setOpen(false)}>
             <span className="file-badge xlsx">XLSX</span>
             <span className="export-label">Excel workbook</span>

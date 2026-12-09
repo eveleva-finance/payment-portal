@@ -15,9 +15,10 @@
 // Periods are whole days in UTC. Downloads (Excel / CSV) are in
 // reportExport.ts; the full design's scheduled publication isn't built.
 
-import type { RequestStatus } from '@prisma/client';
+import type { Prisma, RequestStatus } from '@prisma/client';
 import { prisma } from './db';
 import { ownerOf } from './labels';
+import { requestFilterWhere, type RequestFilterInput } from './requestFilters';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -32,6 +33,33 @@ export function reportPeriod(params: { from?: string; to?: string }, now = new D
   const to = valid(params.to) ?? now.toISOString().slice(0, 10);
   const from = valid(params.from) ?? new Date(Date.parse(to) - 89 * DAY_MS).toISOString().slice(0, 10);
   return from <= to ? { from, to } : { from: to, to: from };
+}
+
+// The filters a report can take besides its period — the same ones, with
+// the same meaning, as on the Requests list (src/lib/requestFilters.ts).
+// The vendor register only uses `q` (vendor name).
+export const REPORT_FILTER_KEYS = ['q', 'costCentre', 'requester', 'currency', 'amount', 'amountMin', 'amountMax'] as const;
+export type ReportFilters = Record<(typeof REPORT_FILTER_KEYS)[number], string>;
+
+export function reportFilters(params: Partial<Record<string, string | string[]>>): ReportFilters {
+  const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v.trim() : '');
+  return Object.fromEntries(REPORT_FILTER_KEYS.map((k) => [k, one(params[k])])) as ReportFilters;
+}
+
+const requestsWhere = (f: ReportFilters): Prisma.PaymentRequestWhereInput => requestFilterWhere(f as RequestFilterInput);
+
+// What the filter dropdowns offer.
+export async function reportFilterOptions() {
+  const [costCentres, requesters, currencies] = await Promise.all([
+    prisma.costCentre.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
+    prisma.paymentRequest.findMany({ distinct: ['requesterName'], select: { requesterName: true }, orderBy: { requesterName: 'asc' } }),
+    prisma.paymentRequest.findMany({ distinct: ['currency'], where: { currency: { not: null } }, select: { currency: true }, orderBy: { currency: 'asc' } }),
+  ]);
+  return {
+    costCentres,
+    requesters: requesters.map((r) => r.requesterName),
+    currencies: currencies.map((c) => c.currency!).filter(Boolean),
+  };
 }
 
 const periodBounds = (p: Period) => ({ gte: new Date(`${p.from}T00:00:00Z`), lt: new Date(Date.parse(p.to) + DAY_MS) });
@@ -104,10 +132,10 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 };
 
-export async function approvalPerformance(period: Period, now = new Date()) {
+export async function approvalPerformance(period: Period, filters: ReportFilters, now = new Date()) {
   const bounds = periodBounds(period);
   const events = await prisma.requestEvent.findMany({
-    where: { OR: [{ toStatus: { not: null } }, { eventType: 'paid' }] },
+    where: { OR: [{ toStatus: { not: null } }, { eventType: 'paid' }], request: requestsWhere(filters) },
     select: { requestId: true, seq: true, eventType: true, fromStatus: true, toStatus: true, actor: true, occurredAt: true },
     orderBy: [{ requestId: 'asc' }, { seq: 'asc' }],
   });
@@ -198,10 +226,13 @@ export interface VendorRegisterRow {
 const bankDetails = (b: { iban: string | null; accountNumber: string | null; swift: string | null; bankCode: string | null }) =>
   [b.iban && `IBAN ${b.iban}`, b.accountNumber && `Acct ${b.accountNumber}`, b.swift, b.bankCode].filter(Boolean).join(' · ') || '—';
 
-export async function vendorRegister(period: Period) {
+export async function vendorRegister(period: Period, filters: ReportFilters) {
   const bounds = periodBounds(period);
   const records = await prisma.beneficiary.findMany({
-    where: { OR: [{ createdAt: bounds }, { verifiedAt: bounds }, { secondVerifiedAt: bounds }] },
+    where: {
+      OR: [{ createdAt: bounds }, { verifiedAt: bounds }, { secondVerifiedAt: bounds }],
+      ...(filters.q && { vendorName: { contains: filters.q, mode: 'insensitive' as const } }),
+    },
     include: {
       supersedes: true,
       // The request whose confirmation brought these details in.
@@ -242,7 +273,13 @@ export async function vendorRegister(period: Period) {
   }
   rows.sort((a, b) => b.at.getTime() - a.at.getTime());
 
-  const unverifiedNow = await prisma.beneficiary.count({ where: { active: true, verified: false } });
+  const unverifiedNow = await prisma.beneficiary.count({
+    where: {
+      active: true,
+      verified: false,
+      ...(filters.q && { vendorName: { contains: filters.q, mode: 'insensitive' as const } }),
+    },
+  });
   return {
     rows,
     summary: {
@@ -295,9 +332,9 @@ export interface SpendRequest {
 const NO_COST_CENTRE = 'No cost centre yet';
 const cents = (amount: unknown) => (amount === null || amount === undefined ? 0 : Math.round(Number(amount) * 100));
 
-export async function costCentreSpend(period: Period) {
+export async function costCentreSpend(period: Period, filters: ReportFilters) {
   const requests = await prisma.paymentRequest.findMany({
-    where: { createdAt: periodBounds(period) },
+    where: { AND: [{ createdAt: periodBounds(period) }, requestsWhere(filters)] },
     include: {
       costCentre: true,
       payerEntity: true,

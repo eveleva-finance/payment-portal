@@ -6,7 +6,15 @@
 
 import ExcelJS from 'exceljs';
 import { formatDate, formatDateTime, PAYMENT_STATUS_LABELS, STATUS_LABELS } from './labels';
-import { approvalPerformance, costCentreSpend, formatDuration, vendorRegister, type Period } from './reports';
+import { prisma } from './db';
+import {
+  approvalPerformance,
+  costCentreSpend,
+  formatDuration,
+  vendorRegister,
+  type Period,
+  type ReportFilters,
+} from './reports';
 
 export const REPORTS = {
   'approval-performance': 'Approval Performance',
@@ -26,9 +34,9 @@ const dur = (ms: number | null) => (ms === null ? '' : formatDuration(ms));
 const day = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 export const periodLabel = (p: Period) => `${day(p.from)} – ${day(p.to)}`;
 
-async function sheetsFor(report: ReportKey, period: Period): Promise<Sheet[]> {
+async function sheetsFor(report: ReportKey, period: Period, filters: ReportFilters): Promise<Sheet[]> {
   if (report === 'approval-performance') {
-    const { stages, people } = await approvalPerformance(period);
+    const { stages, people } = await approvalPerformance(period, filters);
     return [
       {
         name: 'By stage',
@@ -67,7 +75,7 @@ async function sheetsFor(report: ReportKey, period: Period): Promise<Sheet[]> {
     ];
   }
   if (report === 'cost-centre-spend') {
-    const { byCostCentre, totals, requests } = await costCentreSpend(period);
+    const { byCostCentre, totals, requests } = await costCentreSpend(period, filters);
     return [
       {
         name: 'By cost centre',
@@ -129,7 +137,7 @@ async function sheetsFor(report: ReportKey, period: Period): Promise<Sheet[]> {
       },
     ];
   }
-  const { rows, summary } = await vendorRegister(period);
+  const { rows, summary } = await vendorRegister(period, filters);
   return [
     {
       name: 'Summary',
@@ -158,12 +166,31 @@ async function sheetsFor(report: ReportKey, period: Period): Promise<Sheet[]> {
   ];
 }
 
-export async function reportXlsx(report: ReportKey, period: Period): Promise<Buffer> {
+// "Period: … · Cost centre: IT · …" — what the export covers, on its first lines.
+async function scopeLine(period: Period, f: ReportFilters): Promise<string> {
+  const costCentre = f.costCentre
+    ? (await prisma.costCentre.findUnique({ where: { id: f.costCentre }, select: { name: true } }))?.name
+    : null;
+  return [
+    `Period: ${periodLabel(period)}`,
+    f.q && `Search: "${f.q}"`,
+    costCentre && `Cost centre: ${costCentre}`,
+    f.requester && `Requester: ${f.requester}`,
+    f.currency && `Currency: ${f.currency}`,
+    f.amount && `Amount: ${f.amount}`,
+    (f.amountMin || f.amountMax) && `Amount: ${f.amountMin || '…'} – ${f.amountMax || '…'}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+export async function reportXlsx(report: ReportKey, period: Period, filters: ReportFilters): Promise<Buffer> {
+  const scope = await scopeLine(period, filters);
   const book = new ExcelJS.Workbook();
-  for (const sheet of await sheetsFor(report, period)) {
+  for (const sheet of await sheetsFor(report, period, filters)) {
     const ws = book.addWorksheet(sheet.name);
     ws.addRow([REPORTS[report]]).font = { bold: true, size: 14 };
-    ws.addRow([`Period: ${periodLabel(period)}`]);
+    ws.addRow([scope]);
     ws.addRow([]);
     const header = ws.addRow(sheet.columns);
     header.font = { bold: true };
@@ -186,9 +213,9 @@ const csvCell = (v: Cell) => {
 
 // With a byte-order mark so Excel reads Cyrillic correctly; Google Sheets
 // imports it as is (File → Import).
-export async function reportCsv(report: ReportKey, period: Period): Promise<string> {
-  const lines: string[] = [csvCell(REPORTS[report]), csvCell(`Period: ${periodLabel(period)}`)];
-  for (const sheet of await sheetsFor(report, period)) {
+export async function reportCsv(report: ReportKey, period: Period, filters: ReportFilters): Promise<string> {
+  const lines: string[] = [csvCell(REPORTS[report]), csvCell(await scopeLine(period, filters))];
+  for (const sheet of await sheetsFor(report, period, filters)) {
     lines.push('', csvCell(sheet.name), sheet.columns.map(csvCell).join(','));
     sheet.rows.forEach((r) => lines.push(r.map(csvCell).join(',')));
   }
