@@ -574,10 +574,37 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .report-card:hover { background: var(--accent-bg); text-decoration: none; }
 .report-card-title { font-size: 16px; font-weight: 700; }
 .report-card-text { font-size: 13px; color: var(--muted); line-height: 1.5; }
-.report-period { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 18px; }
-.report-period > div { width: 260px; }
-.report-period label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 5px; }
-.report-period button { height: 36px; }
+.report-toolbar { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 14px; }
+.report-toolbar-period { width: 260px; }
+.report-toolbar label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 5px; }
+.report-toolbar > button { height: 36px; }
+/* Column filters in force, as removable chips above the report. */
+.filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 16px; }
+.filter-chips-title { font-size: 12px; font-weight: 600; color: var(--muted); }
+.filter-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; background: var(--accent-bg); color: var(--accent-dark); border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+.filter-chip button { width: 20px; height: 20px; padding: 0; border: none; border-radius: 50%; background: none; color: inherit; font-size: 15px; line-height: 1; }
+.filter-chip button:hover { background: rgba(146, 96, 14, .15); }
+.filter-chips-clear { padding: 0; border: none; background: none; color: var(--accent); font-size: 12.5px; font-weight: 600; }
+.filter-chips-clear:hover { text-decoration: underline; }
+/* Excel-style filter in a report column header (src/components/ColumnFilter.tsx). */
+.col-filter { position: relative; display: inline-flex; align-items: center; gap: 4px; }
+.col-filter-btn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid transparent; border-radius: 4px; background: none; color: #9aa1ab; }
+.col-filter-btn:hover, .col-filter-btn[aria-expanded="true"] { background: var(--panel); border-color: var(--border); color: var(--text); }
+.col-filter-btn.active { color: var(--accent); }
+.col-filter-pop { position: absolute; z-index: 40; top: calc(100% + 6px); left: -8px; width: 230px; padding: 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 12px 32px rgba(20, 23, 28, .16); text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text); text-align: left; white-space: normal; }
+.col-filter-pop.right { left: auto; right: -8px; }
+.col-filter-options { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
+.col-filter-options button { width: 100%; padding: 7px 10px; border: none; border-radius: 5px; background: none; color: var(--text); font-size: 13.5px; font-weight: 400; text-align: left; }
+.col-filter-options button:hover { background: var(--bg); }
+.col-filter-options button.selected { background: var(--accent-bg); color: var(--accent-dark); font-weight: 600; }
+.col-filter-pop input { width: 100%; box-sizing: border-box; height: 34px; font-size: 13.5px; }
+.col-filter-modes { display: flex; gap: 4px; padding: 3px; margin-bottom: 8px; background: var(--border); border-radius: 6px; }
+.col-filter-modes button { flex: 1; height: 28px; padding: 0; border: none; border-radius: 4px; background: none; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.col-filter-modes button.selected { background: var(--panel); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+.col-filter-range { display: flex; align-items: center; gap: 6px; }
+.col-filter-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.col-filter-actions button { height: 30px; padding: 0 12px; font-size: 13px; }
+.report-table td.empty-row { padding: 22px; text-align: center; color: var(--muted); }
 .report-table th.num, .report-table td.num { text-align: right; white-space: nowrap; }
 .report-table .small { font-size: 12px; }
 .report-stats { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
@@ -597,22 +624,34 @@ a.report-stat:hover { background: var(--bg); text-decoration: none; }
 .payer-select { height: 32px; padding: 4px 8px; font-size: 13.5px; }
 .payer-select.missing { border-color: var(--amber); background: var(--amber-bg); color: var(--amber); font-weight: 600; }
 
-/* Report export menu (src/components/ReportExport.tsx). */
-.export-menu { position: relative; }
-.export-menu > button { height: 36px; }
-.export-pop { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: 290px; padding: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(20, 23, 28, .14); }
-.export-pop a, .export-pop button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 8px 10px; border: none; border-radius: 4px; background: none; color: var(--text); font-size: 13.5px; font-weight: 400; text-align: left; text-decoration: none; cursor: pointer; }
-.export-pop a:hover, .export-pop button:hover { background: var(--accent-bg); text-decoration: none; }
-.export-pop span { font-size: 12px; color: var(--muted); }
+/* Report export menu (src/components/ReportExport.tsx): set apart from the
+   period controls, at the right end of the row. */
+.export-menu { position: relative; margin-left: auto; }
+.export-trigger { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font-weight: 600; }
+.export-trigger:hover, .export-trigger[aria-expanded="true"] { background: var(--bg); border-color: #cfd4dc; }
+.export-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.export-chevron { color: var(--muted); transition: transform .15s; }
+.export-trigger[aria-expanded="true"] .export-chevron { transform: rotate(180deg); }
+.export-pop { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; width: 250px; padding: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 12px 32px rgba(20, 23, 28, .16); }
+.export-head { padding: 6px 10px 8px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.export-pop a, .export-pop button { display: flex; align-items: center; gap: 12px; width: 100%; height: auto; padding: 8px 10px; border: none; border-radius: 6px; background: none; color: var(--text); text-align: left; text-decoration: none; cursor: pointer; }
+.export-pop a:hover, .export-pop button:hover, .export-pop a:focus-visible, .export-pop button:focus-visible { background: var(--bg); text-decoration: none; outline: none; }
+.export-label { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.export-divider { height: 1px; margin: 6px 4px; background: var(--border); }
+.file-badge { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 26px; border-radius: 5px; font-family: var(--font-mono), ui-monospace, monospace; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; }
+.file-badge.xlsx { background: var(--green-bg); color: var(--green); }
+.file-badge.csv { background: var(--blue-bg); color: var(--blue); }
+.file-badge.pdf { background: var(--red-bg); color: var(--red); }
 
 /* Printing a report (Export → PDF): only the report itself. */
 .print-only { display: none; }
 @media print {
   .print-only { display: block; font-weight: 600; margin: 0 0 12px; }
   .content > h1 { background: none; }
-  .sidebar, .report-period, .breadcrumb { display: none !important; }
+  .sidebar, .report-toolbar, .filter-chips, .col-filter-btn, .breadcrumb { display: none !important; }
   .shell-main, .content { padding: 0; margin: 0; }
   .content > h1 { position: static; }
   .panel { break-inside: avoid; box-shadow: none; }
   body { background: #fff; }
 }
+.report-total td { font-weight: 700; border-top: 2px solid var(--border); background: var(--bg); }

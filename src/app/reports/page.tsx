@@ -3,7 +3,7 @@ import { requireRole } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
-// The reports index. Two of the design doc's standing reports (§10) are
+// The reports index. Three of the design doc's standing reports (§10) are
 // built in this demo; the rest aren't (see src/lib/reports.ts).
 export default async function ReportsPage() {
   await requireRole(['FINANCIAL_CONTROLLER', 'CFO', 'DEPUTY_CFO', 'CEO', 'SUPER_ADMIN']);
@@ -18,6 +18,13 @@ export default async function ReportsPage() {
           <span className="report-card-text">
             How long requests spend at each stage — owner approval, FC review, CFO decision and payment — how many were
             approved, returned or rejected, what is waiting now, and how fast each approver decides.
+          </span>
+        </Link>
+        <Link href="/reports/cost-centre-spend" className="report-card">
+          <span className="report-card-title">Cost Centre Spend</span>
+          <span className="report-card-text">
+            What each cost centre asked for in the period — approved, paid, still in approval or rejected, per currency —
+            and for every request who raised it and who approved it.
           </span>
         </Link>
         <Link href="/reports/vendor-register" className="report-card">

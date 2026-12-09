@@ -18,6 +18,7 @@ import { getConfigValue } from '@/lib/routingConfig';
 import { isBeneficiaryVerified } from '@/lib/roles';
 import { requireUser } from '@/lib/auth';
 import { visibleRequestsWhere } from '@/lib/permissions';
+import { requestFilterWhere } from '@/lib/requestFilters';
 import { getMyTasks, type MyTasks } from '@/lib/myTasks';
 
 export const dynamic = 'force-dynamic';
@@ -68,80 +69,6 @@ const MY_QUEUE: (typeof TABS)[number] = { key: 'my-queue', label: 'My queue', st
 
 type SearchParams = Partial<Record<keyof RequestFilterValues | 'status' | 'page' | 'task', string>>;
 
-function amountParam(value: string | undefined): number | null {
-  if (!value?.trim()) return null;
-  const n = Number(value);
-  return Number.isFinite(n) && n >= 0 ? n : null;
-}
-
-function dateParam(value: string | undefined): Date | null {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const d = new Date(`${value}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
-// Everything except the status tab. Dates are whole UTC days — a demo
-// simplification; there's no per-user time zone.
-function filterWhere(f: RequestFilterValues): Prisma.PaymentRequestWhereInput {
-  const and: Prisma.PaymentRequestWhereInput[] = [];
-
-  const q = f.q.trim().replace(/^#/, '');
-  if (q) {
-    const or: Prisma.PaymentRequestWhereInput[] = [
-      { vendorName: { contains: q, mode: 'insensitive' } },
-      { invoiceNumber: { contains: q, mode: 'insensitive' } },
-    ];
-    if (/^\d{1,9}$/.test(q)) or.push({ number: Number(q) });
-    and.push({ OR: or });
-  }
-  if (f.requester) and.push({ requesterName: f.requester });
-  if (f.costCentre) and.push({ costCentreId: f.costCentre });
-  if (f.currency) and.push({ currency: f.currency });
-  if (f.noInvoice === '1') and.push({ noInvoice: true });
-
-  const exact = amountParam(f.amount);
-  const min = amountParam(f.amountMin);
-  const max = amountParam(f.amountMax);
-  if (exact !== null) and.push({ amount: exact });
-  else if (min !== null || max !== null) {
-    and.push({
-      amount: {
-        ...(min !== null && { gte: min }),
-        ...(max !== null && { lte: max }),
-      },
-    });
-  }
-
-  const from = dateParam(f.from);
-  const to = dateParam(f.to);
-  if (from || to) {
-    const toExclusive = to && new Date(to.getTime() + 24 * 60 * 60 * 1000);
-    and.push({
-      createdAt: {
-        ...(from && { gte: from }),
-        ...(toExclusive && { lt: toExclusive }),
-      },
-    });
-  }
-
-  // Payment date, as in the list's column: the day it was paid, or — while
-  // to be paid — the day it's scheduled for. Stored as @db.Date, so the
-  // range is plain calendar days.
-  const payFrom = dateParam(f.payFrom);
-  const payTo = dateParam(f.payTo);
-  if (payFrom || payTo) {
-    const range = { ...(payFrom && { gte: payFrom }), ...(payTo && { lte: payTo }) };
-    and.push({
-      OR: [
-        { paymentStatus: 'PAID', paidOn: range },
-        { paymentStatus: 'TO_BE_PAID', payOn: range },
-      ],
-    });
-  }
-
-  return and.length ? { AND: and } : {};
-}
-
 export default async function HomePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
   const me = await requireUser();
@@ -169,7 +96,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const taskGroup = inQueue ? tasks.groups.find((g) => g.key === params.task) : undefined;
   // Requesters and budget owners only ever see their own (and their cost centres') requests.
   const visible = await visibleRequestsWhere(me);
-  const filtered: Prisma.PaymentRequestWhereInput = visible ? { AND: [filterWhere(filters), visible] } : filterWhere(filters);
+  const filtered: Prisma.PaymentRequestWhereInput = visible ? { AND: [requestFilterWhere(filters), visible] } : requestFilterWhere(filters);
   const where: Prisma.PaymentRequestWhereInput = inQueue
     ? { AND: [filtered, { id: { in: taskGroup ? taskGroup.requestIds : tasks.requestIds } }] }
     : tab.statuses

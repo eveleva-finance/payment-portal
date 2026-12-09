@@ -5,12 +5,21 @@
 // prints itself (see print styles in globals.css).
 
 import ExcelJS from 'exceljs';
-import { formatDateTime } from './labels';
-import { approvalPerformance, formatDuration, vendorRegister, type Period } from './reports';
+import { formatDate, formatDateTime, PAYMENT_STATUS_LABELS, STATUS_LABELS } from './labels';
+import {
+  approvalPerformance,
+  costCentreSpend,
+  formatDuration,
+  vendorRegister,
+  type Period,
+  type ReportFilters,
+  filterChips,
+} from './reports';
 
 export const REPORTS = {
   'approval-performance': 'Approval Performance',
   'vendor-register': 'Vendor Register',
+  'cost-centre-spend': 'Cost Centre Spend',
 } as const;
 export type ReportKey = keyof typeof REPORTS;
 
@@ -25,9 +34,9 @@ const dur = (ms: number | null) => (ms === null ? '' : formatDuration(ms));
 const day = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 export const periodLabel = (p: Period) => `${day(p.from)} – ${day(p.to)}`;
 
-async function sheetsFor(report: ReportKey, period: Period): Promise<Sheet[]> {
+async function sheetsFor(report: ReportKey, period: Period, filters: ReportFilters): Promise<Sheet[]> {
   if (report === 'approval-performance') {
-    const { stages, people } = await approvalPerformance(period);
+    const { stages, people } = await approvalPerformance(period, filters);
     return [
       {
         name: 'By stage',
@@ -65,7 +74,70 @@ async function sheetsFor(report: ReportKey, period: Period): Promise<Sheet[]> {
       },
     ];
   }
-  const { rows, summary } = await vendorRegister(period);
+  if (report === 'cost-centre-spend') {
+    const { byCostCentre, totals, requests } = await costCentreSpend(period, filters);
+    return [
+      {
+        name: 'By cost centre',
+        columns: [
+          'Cost centre',
+          'Budget owner',
+          'Currency',
+          'Requests',
+          'Approved',
+          'Approved amount',
+          'Of which paid',
+          'In approval',
+          'In approval amount',
+          'Rejected',
+        ],
+        rows: [...byCostCentre, ...totals.map((t) => ({ ...t, costCentre: 'Total' }))].map((r) => [
+          r.costCentre,
+          r.owner === '—' ? '' : r.owner,
+          r.currency,
+          r.requests,
+          r.approved,
+          r.approvedAmount,
+          r.paidAmount,
+          r.inProgress,
+          r.inProgressAmount,
+          r.rejected,
+        ]),
+      },
+      {
+        name: 'Requests',
+        columns: [
+          'Request',
+          'Submitted',
+          'Cost centre',
+          'Requester',
+          'Vendor',
+          'Amount',
+          'Currency',
+          'Status',
+          'Budget owner approval',
+          'Final approval',
+          'Approved on',
+          'Payer entity',
+        ],
+        rows: requests.map((r) => [
+          `#${r.number}`,
+          formatDate(r.submittedAt),
+          r.costCentre,
+          r.requester,
+          r.vendor,
+          r.amount === null ? '' : Number(r.amount),
+          r.currency ?? '',
+          STATUS_LABELS[r.status] + (r.paymentStatus ? ` · ${PAYMENT_STATUS_LABELS[r.paymentStatus]}` : ''),
+          r.ownerApproval,
+          r.finalApproval,
+          r.approvedOn ? formatDate(r.approvedOn) : '',
+          r.payerEntity ?? '',
+        ]),
+      },
+    ];
+  }
+  const { rows, summary } = await vendorRegister(period, filters);
   return [
     {
       name: 'Summary',
@@ -94,12 +166,19 @@ async function sheetsFor(report: ReportKey, period: Period): Promise<Sheet[]> {
   ];
 }
 
-export async function reportXlsx(report: ReportKey, period: Period): Promise<Buffer> {
+// "Period: … · Cost centre: IT · …" — what the export covers, on its first lines.
+async function scopeLine(report: ReportKey, period: Period, f: ReportFilters): Promise<string> {
+  const chips = await filterChips(report, f);
+  return [`Period: ${periodLabel(period)}`, ...chips.map((c) => c.label)].join(' · ');
+}
+
+export async function reportXlsx(report: ReportKey, period: Period, filters: ReportFilters): Promise<Buffer> {
+  const scope = await scopeLine(report, period, filters);
   const book = new ExcelJS.Workbook();
-  for (const sheet of await sheetsFor(report, period)) {
+  for (const sheet of await sheetsFor(report, period, filters)) {
     const ws = book.addWorksheet(sheet.name);
     ws.addRow([REPORTS[report]]).font = { bold: true, size: 14 };
-    ws.addRow([`Period: ${periodLabel(period)}`]);
+    ws.addRow([scope]);
     ws.addRow([]);
     const header = ws.addRow(sheet.columns);
     header.font = { bold: true };
@@ -122,9 +201,9 @@ const csvCell = (v: Cell) => {
 
 // With a byte-order mark so Excel reads Cyrillic correctly; Google Sheets
 // imports it as is (File → Import).
-export async function reportCsv(report: ReportKey, period: Period): Promise<string> {
-  const lines: string[] = [csvCell(REPORTS[report]), csvCell(`Period: ${periodLabel(period)}`)];
-  for (const sheet of await sheetsFor(report, period)) {
+export async function reportCsv(report: ReportKey, period: Period, filters: ReportFilters): Promise<string> {
+  const lines: string[] = [csvCell(REPORTS[report]), csvCell(await scopeLine(report, period, filters))];
+  for (const sheet of await sheetsFor(report, period, filters)) {
     lines.push('', csvCell(sheet.name), sheet.columns.map(csvCell).join(','));
     sheet.rows.forEach((r) => lines.push(r.map(csvCell).join(',')));
   }
