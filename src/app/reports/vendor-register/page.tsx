@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth';
 import { formatDateTime } from '@/lib/labels';
-import { filterChips, reportFilters, reportPeriod, VENDOR_CHANGES, vendorRegister } from '@/lib/reports';
+import { reportPeriod, vendorRegister } from '@/lib/reports';
 import ReportToolbar from '@/components/ReportToolbar';
-import ColumnFilter from '@/components/ColumnFilter';
+import ReportHeaders from '@/components/ReportHeaders';
+import { filterParams } from '@/lib/columnFilters';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,9 +23,7 @@ export default async function VendorRegisterPage({
   await requireRole(['FINANCIAL_CONTROLLER', 'CFO', 'DEPUTY_CFO', 'CEO', 'SUPER_ADMIN']);
   const params = await searchParams;
   const period = reportPeriod({ from: params.from as string | undefined, to: params.to as string | undefined });
-  const filters = reportFilters('vendor-register', params);
-  const { rows, summary, options } = await vendorRegister(period, filters);
-  const chips = await filterChips('vendor-register', filters);
+  const { rows, summary, headers, chips } = await vendorRegister(period, filterParams(params));
 
   return (
     <>
@@ -61,26 +60,7 @@ export default async function VendorRegisterPage({
         <h2>Changes in the period</h2>
         <table className="report-table">
           <thead>
-            <tr>
-              <th>When</th>
-              <th>
-                <ColumnFilter label="Vendor" kind={{ type: 'text', param: 'q', placeholder: 'Vendor name contains…' }} />
-              </th>
-              <th>
-                <ColumnFilter
-                  label="Change"
-                  kind={{ type: 'select', param: 'change', options: VENDOR_CHANGES.map((c) => ({ value: c, label: c })) }}
-                />
-              </th>
-              <th>Bank details</th>
-              <th>
-                <ColumnFilter
-                  label="By"
-                  kind={{ type: 'select', param: 'by', options: options.by.map((n) => ({ value: n, label: n })) }}
-                />
-              </th>
-              <th>Evidence</th>
-            </tr>
+            <ReportHeaders headers={headers} />
           </thead>
           <tbody>
             {rows.length === 0 && (

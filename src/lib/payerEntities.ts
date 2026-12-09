@@ -1,11 +1,12 @@
 // Payer entities (§3 `payer_entities`): which Provectus legal entity pays a
-// request. Detected from the invoice's bill-to line at upload; the FC and
-// the Payment Officer can change it on the request page.
+// request. Detected from the invoice at upload; the FC and the Payment
+// Officer can change it on the request page.
 //
-// Simplified for now: an entity is only a short name (legal name, country,
-// tax ID and name variants come later), so detection matches on the words
-// of that name — no tax-ID match and no fallback to the requester's entity
-// (the design doc's `user_defaults` isn't built).
+// Detection: the entity's tax ID anywhere in the invoice wins (only the
+// buyer's own tax ID would be there); otherwise the bill-to line is
+// matched by the words of the short name, the full legal name and the
+// other spellings. Simplified: no fallback to the requester's entity (the
+// design doc's `user_defaults` isn't built).
 
 import type { PayerEntity, PaymentRequest } from '@prisma/client';
 import type { CurrentUser } from './auth';
@@ -33,11 +34,37 @@ function words(text: string): string[] {
 
 const distinctive = (name: string) => words(name).filter((w) => !LEGAL_FORMS.has(w));
 
-// The entity named on the invoice's bill-to line, or null. Every
-// distinctive word of an entity's name must appear on that line; when
-// several match, the one with the most words wins ("Provectus IT Costa
-// Rica S.R.L." over "Provectus IT, inc."), and a tie means "don't guess".
-export function detectPayerEntity<T extends { id: string; name: string }>(invoiceText: string, entities: T[]): T | null {
+type Detectable = {
+  id: string;
+  name: string;
+  legalName?: string | null;
+  taxId?: string | null;
+  aliases?: string[];
+};
+
+const digitsOf = (text: string) => text.replace(/\D/g, '');
+
+// The entity whose tax ID appears in the invoice (digits only, so spaces
+// and dashes don't matter; 6+ digits so a short number can't match by
+// chance), or null when none or more than one does.
+function byTaxId<T extends Detectable>(invoiceText: string, entities: T[]): T | null {
+  const runs = new Set(invoiceText.match(/\d[\d \t-]{4,}\d/g)?.map(digitsOf) ?? []);
+  const hits = entities.filter((e) => {
+    const id = digitsOf(e.taxId ?? '');
+    return id.length >= 6 && [...runs].some((run) => run.includes(id));
+  });
+  return hits.length === 1 ? hits[0] : null;
+}
+
+// The entity named on the invoice, or null. By tax ID first; otherwise
+// every distinctive word of one of the entity's names must appear on the
+// bill-to line; when several match, the one with the most words wins
+// ("Provectus IT Costa Rica S.R.L." over "Provectus IT, inc."), and a tie
+// means "don't guess".
+export function detectPayerEntity<T extends Detectable>(invoiceText: string, entities: T[]): T | null {
+  const fromTaxId = byTaxId(invoiceText, entities);
+  if (fromTaxId) return fromTaxId;
+
   const lines = invoiceText.split('\n');
   const buyerText = lines
     .map((line, i) => {
@@ -54,17 +81,38 @@ export function detectPayerEntity<T extends { id: string; name: string }>(invoic
   let bestSize = 0;
   let tie = false;
   for (const entity of entities) {
-    const need = distinctive(entity.name);
-    if (!need.length || !need.every((w) => onInvoice.has(w))) continue;
-    if (need.length > bestSize) {
+    const names = [entity.name, entity.legalName ?? '', ...(entity.aliases ?? [])];
+    const size = Math.max(
+      0,
+      ...names.map((n) => distinctive(n)).map((need) => (need.length && need.every((w) => onInvoice.has(w)) ? need.length : 0))
+    );
+    if (!size) continue;
+    if (size > bestSize) {
       best = entity;
-      bestSize = need.length;
+      bestSize = size;
       tie = false;
-    } else if (need.length === bestSize) {
+    } else if (size === bestSize) {
       tie = true;
     }
   }
   return tie ? null : best;
+}
+
+// What the tax ID is called where the entity is registered — shown next to
+// the number. Only the countries Provectus has entities in; else "Tax ID".
+export function taxIdLabel(entity: { name: string; country: string | null }): string {
+  switch (entity.country) {
+    case 'Ukraine':
+      return /^\s*(ФОП|ФЛП)\b/i.test(entity.name) ? 'ІПН' : 'ЄДРПОУ';
+    case 'United States':
+      return 'EIN';
+    case 'Canada':
+      return 'BN';
+    case 'Costa Rica':
+      return 'Cédula jurídica';
+    default:
+      return 'Tax ID';
+  }
 }
 
 // The FC from FC Review until the payment is made; the Payment Officer
@@ -87,14 +135,89 @@ export function listPayerEntities(): Promise<PayerEntity[]> {
 
 const MANAGE_DENIED = 'Only the Financial Controller, the Payment Officer or a Super Admin may manage payer entities';
 
-export async function createPayerEntity(user: CurrentUser, nameRaw: string): Promise<PayerEntity> {
+export interface PayerEntityInput {
+  name: string;
+  legalName: string | null;
+  country: string | null;
+  taxId: string | null;
+  currency: string | null;
+  address: string | null;
+  vatStatus: string | null;
+  aliases: string[];
+  bankAccounts: string | null;
+  signatory: string | null;
+  code1c: string | null;
+  notes: string | null;
+}
+
+// Text fields of the card and their length limits. Empty means "not known yet".
+const TEXT_FIELDS = {
+  legalName: ['Full legal name', 250],
+  country: ['Country', 60],
+  taxId: ['Tax ID', 40],
+  address: ['Legal address', 300],
+  vatStatus: ['VAT status', 120],
+  bankAccounts: ['Bank accounts', 1000],
+  signatory: ['Signatory', 120],
+  code1c: ['1C code', 40],
+  notes: ['Notes', 1000],
+} as const;
+
+// Validates a create/edit body into a PayerEntityInput (throws PayerEntityInputError).
+export function parsePayerEntityInput(body: Record<string, unknown>): PayerEntityInput {
+  const text = (key: string) => (typeof body[key] === 'string' ? (body[key] as string).trim() : '');
+  const name = text('name');
+  if (!name) throw new PayerEntityInputError('Enter the short name');
+  if (name.length > 120) throw new PayerEntityInputError('The short name is too long (120 characters max)');
+
+  const details = {} as Record<keyof typeof TEXT_FIELDS, string | null>;
+  for (const [key, [label, max]] of Object.entries(TEXT_FIELDS) as [keyof typeof TEXT_FIELDS, [string, number]][]) {
+    const value = text(key);
+    if (value.length > max) throw new PayerEntityInputError(`${label} is too long (${max} characters max)`);
+    details[key] = value || null;
+  }
+
+  const currency = text('currency').toUpperCase();
+  if (currency && !/^[A-Z]{3}$/.test(currency)) {
+    throw new PayerEntityInputError('Currency must be a three-letter code, e.g. UAH');
+  }
+
+  const aliasesRaw = Array.isArray(body.aliases) ? body.aliases : [];
+  const aliases = [
+    ...new Set(aliasesRaw.filter((a): a is string => typeof a === 'string').map((a) => a.trim()).filter(Boolean)),
+  ];
+  if (aliases.length > 20) throw new PayerEntityInputError('At most 20 other spellings');
+  if (aliases.some((a) => a.length > 250)) throw new PayerEntityInputError('A spelling is too long (250 characters max)');
+
+  return { name, ...details, currency: currency || null, aliases };
+}
+
+// Short name and tax ID each identify one entity (compared ignoring case;
+// tax IDs by their digits, as detection reads them).
+async function assertUnique(input: PayerEntityInput, exceptId?: string) {
+  const others = await prisma.payerEntity.findMany({
+    where: exceptId ? { id: { not: exceptId } } : {},
+    select: { name: true, taxId: true },
+  });
+  const sameName = others.find((o) => o.name.toLowerCase() === input.name.toLowerCase());
+  if (sameName) throw new PayerEntityInputError(`A payer entity named "${sameName.name}" already exists`);
+  const digits = digitsOf(input.taxId ?? '');
+  const sameTaxId = digits && others.find((o) => digitsOf(o.taxId ?? '') === digits);
+  if (sameTaxId) throw new PayerEntityInputError(`"${sameTaxId.name}" already has this tax ID`);
+}
+
+export async function createPayerEntity(user: CurrentUser, input: PayerEntityInput): Promise<PayerEntity> {
   if (!canManagePayerEntities(user)) throw new PayerEntityInputError(MANAGE_DENIED);
-  const name = nameRaw.trim();
-  if (!name) throw new PayerEntityInputError('Enter the payer entity name');
-  if (name.length > 120) throw new PayerEntityInputError('The name is too long (120 characters max)');
-  const existing = await prisma.payerEntity.findFirst({ where: { name: { equals: name, mode: 'insensitive' } } });
-  if (existing) throw new PayerEntityInputError(`A payer entity named "${existing.name}" already exists`);
-  return prisma.payerEntity.create({ data: { name } });
+  await assertUnique(input);
+  return prisma.payerEntity.create({ data: input });
+}
+
+export async function updatePayerEntity(user: CurrentUser, id: string, input: PayerEntityInput): Promise<PayerEntity> {
+  if (!canManagePayerEntities(user)) throw new PayerEntityInputError(MANAGE_DENIED);
+  const entity = await prisma.payerEntity.findUnique({ where: { id } });
+  if (!entity) throw new PayerEntityInputError('Payer entity not found');
+  await assertUnique(input, id);
+  return prisma.payerEntity.update({ where: { id }, data: input });
 }
 
 // Deactivated entities leave the dropdowns and detection; requests that

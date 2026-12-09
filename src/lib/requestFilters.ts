@@ -35,6 +35,7 @@ export function requestFilterWhere(f: RequestFilterInput): Prisma.PaymentRequest
   }
   if (f.requester) and.push({ requesterName: f.requester });
   if (f.costCentre) and.push({ costCentreId: f.costCentre });
+  if (f.payerEntity) and.push({ payerEntityId: f.payerEntity });
   if (f.currency) and.push({ currency: f.currency });
   if (f.noInvoice === '1') and.push({ noInvoice: true });
 

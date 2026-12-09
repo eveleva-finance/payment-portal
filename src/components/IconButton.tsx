@@ -42,6 +42,19 @@ const ICONS = {
       <path d="M16 10l2 2 4-4" />
     </>
   ),
+  // Organisation-level on/off (e.g. a payer entity): a "no entry" circle and a check circle.
+  deactivate: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M5.6 5.6l12.8 12.8" />
+    </>
+  ),
+  activate: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12.5l2.7 2.7L16 9.8" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof ICONS;

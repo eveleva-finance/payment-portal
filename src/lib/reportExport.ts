@@ -1,19 +1,24 @@
-// Downloads of the two reports (src/lib/reports.ts) as Excel or CSV, for the
-// period on screen. Each report becomes one or more tables ("sheets") with
+// Downloads of the reports (src/lib/reports.ts) as Excel or CSV, for the
+// period and column filters on screen. Each report becomes one or more tables ("sheets") with
 // the same values and wording the page shows; Excel gets one worksheet per
 // table, CSV puts them one after another. PDF isn't made here — the page
 // prints itself (see print styles in globals.css).
 
 import ExcelJS from 'exceljs';
-import { formatDate, formatDateTime, PAYMENT_STATUS_LABELS, STATUS_LABELS } from './labels';
+import { formatDate, formatDateTime } from './labels';
+import type { FilterParams } from './columnFilters';
 import {
   approvalPerformance,
   costCentreSpend,
   formatDuration,
+  spendStatus,
   vendorRegister,
+  PERSON_COLUMNS,
+  SPEND_REQUEST_COLUMNS,
+  SPEND_SUMMARY_COLUMNS,
+  STAGE_COLUMNS,
+  VENDOR_COLUMNS,
   type Period,
-  type ReportFilters,
-  filterChips,
 } from './reports';
 
 export const REPORTS = {
@@ -34,148 +39,121 @@ const dur = (ms: number | null) => (ms === null ? '' : formatDuration(ms));
 const day = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 export const periodLabel = (p: Period) => `${day(p.from)} – ${day(p.to)}`;
 
-async function sheetsFor(report: ReportKey, period: Period, filters: ReportFilters): Promise<Sheet[]> {
+const labels = (columns: { label: string }[]) => columns.map((c) => c.label);
+
+// One sheet per table, with the page's columns in the page's order and the
+// same filters applied. Amounts are plain numbers, currency in its own column.
+async function build(report: ReportKey, period: Period, p: FilterParams): Promise<{ sheets: Sheet[]; scope: string }> {
   if (report === 'approval-performance') {
-    const { stages, people } = await approvalPerformance(period, filters);
-    return [
-      {
-        name: 'By stage',
-        columns: [
-          'Stage',
-          'Who',
-          'Decided',
-          'Moved on',
-          'Returned',
-          'Rejected',
-          'Average',
-          'Median',
-          'Longest',
-          'Waiting now',
-          'Oldest waiting',
-        ],
-        rows: stages.map((s) => [
-          s.label,
-          s.who,
-          s.completed,
-          s.forward,
-          s.returned,
-          s.rejected,
-          dur(s.averageMs),
-          dur(s.medianMs),
-          dur(s.longestMs),
-          s.waitingNow,
-          dur(s.oldestWaitingMs),
-        ]),
-      },
-      {
-        name: 'By person',
-        columns: ['Person', 'Stage', 'Decisions', 'Average time to decide'],
-        rows: people.map((p) => [p.actor, p.stage, p.decisions, formatDuration(p.averageMs)]),
-      },
-    ];
+    const { stages, people, chips } = await approvalPerformance(period, p);
+    return {
+      scope: scopeOf(period, chips),
+      sheets: [
+        {
+          name: 'By stage',
+          columns: labels(STAGE_COLUMNS),
+          rows: stages.map((s) => [
+            s.label,
+            s.completed,
+            s.forward,
+            s.returned,
+            s.rejected,
+            dur(s.averageMs),
+            dur(s.medianMs),
+            dur(s.longestMs),
+            s.waitingNow,
+            dur(s.oldestWaitingMs),
+          ]),
+        },
+        {
+          name: 'By person',
+          columns: labels(PERSON_COLUMNS),
+          rows: people.map((x) => [x.actor, x.stage, x.decisions, formatDuration(x.averageMs)]),
+        },
+      ],
+    };
   }
   if (report === 'cost-centre-spend') {
-    const { byCostCentre, totals, requests } = await costCentreSpend(period, filters);
-    return [
-      {
-        name: 'By cost centre',
-        columns: [
-          'Cost centre',
-          'Budget owner',
-          'Currency',
-          'Requests',
-          'Approved',
-          'Approved amount',
-          'Of which paid',
-          'In approval',
-          'In approval amount',
-          'Rejected',
-        ],
-        rows: [...byCostCentre, ...totals.map((t) => ({ ...t, costCentre: 'Total' }))].map((r) => [
-          r.costCentre,
-          r.owner === '—' ? '' : r.owner,
-          r.currency,
-          r.requests,
-          r.approved,
-          r.approvedAmount,
-          r.paidAmount,
-          r.inProgress,
-          r.inProgressAmount,
-          r.rejected,
-        ]),
-      },
-      {
-        name: 'Requests',
-        columns: [
-          'Request',
-          'Submitted',
-          'Cost centre',
-          'Requester',
-          'Vendor',
-          'Amount',
-          'Currency',
-          'Status',
-          'Budget owner approval',
-          'Final approval',
-          'Approved on',
-          'Payer entity',
-        ],
-        rows: requests.map((r) => [
-          `#${r.number}`,
-          formatDate(r.submittedAt),
-          r.costCentre,
-          r.requester,
-          r.vendor,
-          r.amount === null ? '' : Number(r.amount),
-          r.currency ?? '',
-          STATUS_LABELS[r.status] + (r.paymentStatus ? ` · ${PAYMENT_STATUS_LABELS[r.paymentStatus]}` : ''),
-          r.ownerApproval,
-          r.finalApproval,
-          r.approvedOn ? formatDate(r.approvedOn) : '',
-          r.payerEntity ?? '',
-        ]),
-      },
-    ];
-  }
-  const { rows, summary } = await vendorRegister(period, filters);
-  return [
-    {
-      name: 'Summary',
-      columns: ['Measure', 'Count'],
-      rows: [
-        ['New vendors', summary.newVendors],
-        ['Bank details changed', summary.changes],
-        ['Verifications', summary.verifications],
-        ['Not verified now', summary.unverifiedNow],
+    const { byCostCentre, totals, requests, chips } = await costCentreSpend(period, p);
+    return {
+      scope: scopeOf(period, chips),
+      sheets: [
+        {
+          name: 'By cost centre',
+          columns: ['Cost centre', 'Budget owner', ...labels(SPEND_SUMMARY_COLUMNS).slice(1)],
+          rows: [...byCostCentre, ...totals].map((r) => [
+            r.costCentre,
+            r.owner === '—' ? '' : r.owner,
+            r.requests,
+            r.approved,
+            r.inProgress,
+            r.rejected,
+            r.approvedAmount,
+            r.paidAmount,
+            r.inProgressAmount,
+            r.currency,
+          ]),
+        },
+        {
+          name: 'Requests',
+          columns: [...labels(SPEND_REQUEST_COLUMNS).slice(0, 10), 'Approved on', 'Payer entity'],
+          rows: requests.map((r) => [
+            `#${r.number}`,
+            formatDate(r.submittedAt),
+            r.costCentre,
+            r.requester,
+            r.vendor,
+            r.amount === null ? '' : Number(r.amount),
+            r.currency ?? '',
+            spendStatus(r),
+            r.ownerApproval,
+            r.finalApproval,
+            r.approvedOn ? formatDate(r.approvedOn) : '',
+            r.payerEntity ?? 'Not set',
+          ]),
+        },
       ],
-    },
-    {
-      name: 'Changes',
-      columns: ['When', 'Vendor', 'Change', 'Bank details', 'Previous bank details', 'By', 'Request', 'Invoice file'],
-      rows: rows.map((r) => [
-        formatDateTime(r.at),
-        r.vendor,
-        r.change,
-        r.details,
-        r.previous ?? '',
-        r.by,
-        r.evidence ? `#${r.evidence.number}` : '',
-        r.evidence?.fileName ?? '',
-      ]),
-    },
-  ];
+    };
+  }
+  const { rows, summary, chips } = await vendorRegister(period, p);
+  return {
+    scope: scopeOf(period, chips),
+    sheets: [
+      {
+        name: 'Summary',
+        columns: ['Measure', 'Count'],
+        rows: [
+          ['New vendors', summary.newVendors],
+          ['Bank details changed', summary.changes],
+          ['Verifications', summary.verifications],
+          ['Not verified now', summary.unverifiedNow],
+        ],
+      },
+      {
+        name: 'Changes',
+        columns: [...labels(VENDOR_COLUMNS).slice(0, 4), 'Previous bank details', ...labels(VENDOR_COLUMNS).slice(4)],
+        rows: rows.map((r) => [
+          formatDateTime(r.at),
+          r.vendor,
+          r.change,
+          r.details,
+          r.previous ?? '',
+          r.by,
+          r.evidence ? `Request #${r.evidence.number}${r.evidence.fileName ? ` · ${r.evidence.fileName}` : ''}` : '',
+        ]),
+      },
+    ],
+  };
 }
 
 // "Period: … · Cost centre: IT · …" — what the export covers, on its first lines.
-async function scopeLine(report: ReportKey, period: Period, f: ReportFilters): Promise<string> {
-  const chips = await filterChips(report, f);
-  return [`Period: ${periodLabel(period)}`, ...chips.map((c) => c.label)].join(' · ');
-}
+const scopeOf = (period: Period, chips: { label: string }[]) =>
+  [`Period: ${periodLabel(period)}`, ...chips.map((c) => c.label)].join(' · ');
 
-export async function reportXlsx(report: ReportKey, period: Period, filters: ReportFilters): Promise<Buffer> {
-  const scope = await scopeLine(report, period, filters);
+export async function reportXlsx(report: ReportKey, period: Period, p: FilterParams): Promise<Buffer> {
+  const { sheets, scope } = await build(report, period, p);
   const book = new ExcelJS.Workbook();
-  for (const sheet of await sheetsFor(report, period, filters)) {
+  for (const sheet of sheets) {
     const ws = book.addWorksheet(sheet.name);
     ws.addRow([REPORTS[report]]).font = { bold: true, size: 14 };
     ws.addRow([scope]);
@@ -201,9 +179,10 @@ const csvCell = (v: Cell) => {
 
 // With a byte-order mark so Excel reads Cyrillic correctly; Google Sheets
 // imports it as is (File → Import).
-export async function reportCsv(report: ReportKey, period: Period, filters: ReportFilters): Promise<string> {
-  const lines: string[] = [csvCell(REPORTS[report]), csvCell(await scopeLine(report, period, filters))];
-  for (const sheet of await sheetsFor(report, period, filters)) {
+export async function reportCsv(report: ReportKey, period: Period, p: FilterParams): Promise<string> {
+  const { sheets, scope } = await build(report, period, p);
+  const lines: string[] = [csvCell(REPORTS[report]), csvCell(scope)];
+  for (const sheet of sheets) {
     lines.push('', csvCell(sheet.name), sheet.columns.map(csvCell).join(','));
     sheet.rows.forEach((r) => lines.push(r.map(csvCell).join(',')));
   }

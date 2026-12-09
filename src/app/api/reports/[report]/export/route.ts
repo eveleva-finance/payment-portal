@@ -3,7 +3,8 @@ export const runtime = 'nodejs';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireApiUser, AuthError } from '@/lib/auth';
 import { canViewReports } from '@/lib/permissions';
-import { reportFilters, reportPeriod } from '@/lib/reports';
+import { reportPeriod } from '@/lib/reports';
+import { filterParams } from '@/lib/columnFilters';
 import { REPORTS, reportCsv, reportXlsx, type ReportKey } from '@/lib/reportExport';
 
 // A report for ?from=&to= and the report filters as a download: ?format=xlsx (Excel) or csv.
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ repo
     from: req.nextUrl.searchParams.get('from') ?? undefined,
     to: req.nextUrl.searchParams.get('to') ?? undefined,
   });
-  const filters = reportFilters(report as ReportKey, Object.fromEntries(req.nextUrl.searchParams));
+  const filters = filterParams(Object.fromEntries(req.nextUrl.searchParams));
   const fileName = `${report}_${period.from}_${period.to}.${format}`;
   const body =
     format === 'xlsx'

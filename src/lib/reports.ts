@@ -17,8 +17,8 @@
 
 import type { RequestStatus } from '@prisma/client';
 import { prisma } from './db';
-import { ownerOf, STATUS_LABELS } from './labels';
-import { requestFilterWhere } from './requestFilters';
+import { ownerOf, PAYMENT_STATUS_LABELS, STATUS_LABELS } from './labels';
+import { applyFilters, chipsFor, headerOf, type Column, type FilterParams } from './columnFilters';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -33,75 +33,6 @@ export function reportPeriod(params: { from?: string; to?: string }, now = new D
   const to = valid(params.to) ?? now.toISOString().slice(0, 10);
   const from = valid(params.from) ?? new Date(Date.parse(to) - 89 * DAY_MS).toISOString().slice(0, 10);
   return from <= to ? { from, to } : { from: to, to: from };
-}
-
-// Each report's column filters — set from the table headers, Excel-style
-// (src/components/ColumnFilter.tsx), and kept in the URL like the period.
-// '' means "not filtered". Cost Centre Spend's request filters mean the
-// same as on the Requests list (src/lib/requestFilters.ts).
-export const REPORT_FILTERS = {
-  'approval-performance': ['stage', 'person'],
-  'cost-centre-spend': ['costCentre', 'currency', 'requester', 'q', 'amount', 'amountMin', 'amountMax', 'status', 'payerEntity'],
-  'vendor-register': ['q', 'change', 'by'],
-} as const;
-export type ReportName = keyof typeof REPORT_FILTERS;
-export type ReportFilters = Record<string, string>;
-
-export function reportFilters(report: ReportName, params: Partial<Record<string, string | string[]>>): ReportFilters {
-  const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v.trim() : '');
-  return Object.fromEntries(REPORT_FILTERS[report].map((k) => [k, one(params[k])]));
-}
-
-const REQUEST_STATUSES: RequestStatus[] = ['AWAITING_CONFIRMATION', 'OWNER_APPROVAL', 'FC_REVIEW', 'CFO_DECISION', 'APPROVED', 'REJECTED'];
-export const VENDOR_CHANGES = ['New vendor', 'Bank details changed', 'Verified', 'Second verification'] as const;
-
-// The active filters as removable chips ("Cost centre: IT"), with the URL
-// params each one clears — for the toolbar, the printed page and the
-// first line of an export.
-export async function filterChips(report: ReportName, f: ReportFilters): Promise<{ label: string; params: string[] }[]> {
-  const chips: { label: string; params: string[] }[] = [];
-  const chip = (label: string, ...params: string[]) => chips.push({ label, params });
-  if (report === 'approval-performance') {
-    if (f.stage) chip(`Stage: ${STAGES.find((s) => s.key === f.stage)?.label ?? f.stage}`, 'stage');
-    if (f.person) chip(`Person: ${f.person}`, 'person');
-  } else if (report === 'vendor-register') {
-    if (f.q) chip(`Vendor: "${f.q}"`, 'q');
-    if (f.change) chip(`Change: ${f.change}`, 'change');
-    if (f.by) chip(`By: ${f.by}`, 'by');
-  } else {
-    if (f.costCentre) {
-      const cc = await prisma.costCentre.findUnique({ where: { id: f.costCentre }, select: { name: true } });
-      chip(`Cost centre: ${cc?.name ?? '—'}`, 'costCentre');
-    }
-    if (f.currency) chip(`Currency: ${f.currency}`, 'currency');
-    if (f.requester) chip(`Requester: ${f.requester}`, 'requester');
-    if (f.q) chip(`Vendor: "${f.q}"`, 'q');
-    if (f.amount) chip(`Amount: ${f.amount}`, 'amount');
-    else if (f.amountMin || f.amountMax) chip(`Amount: ${f.amountMin || '…'} – ${f.amountMax || '…'}`, 'amountMin', 'amountMax');
-    if (f.status) chip(`Status: ${STATUS_LABELS[f.status as RequestStatus] ?? f.status}`, 'status');
-    if (f.payerEntity) {
-      const pe = f.payerEntity === 'none' ? null : await prisma.payerEntity.findUnique({ where: { id: f.payerEntity }, select: { name: true } });
-      chip(`Payer entity: ${pe?.name ?? 'Not set'}`, 'payerEntity');
-    }
-  }
-  return chips;
-}
-
-// What Cost Centre Spend's column filters offer.
-export async function spendFilterOptions() {
-  const [costCentres, requesters, currencies, payerEntities] = await Promise.all([
-    prisma.costCentre.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
-    prisma.paymentRequest.findMany({ distinct: ['requesterName'], select: { requesterName: true }, orderBy: { requesterName: 'asc' } }),
-    prisma.paymentRequest.findMany({ distinct: ['currency'], where: { currency: { not: null } }, select: { currency: true }, orderBy: { currency: 'asc' } }),
-    prisma.payerEntity.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
-  ]);
-  return {
-    costCentres: costCentres.map((c) => ({ value: c.id, label: c.name })),
-    requesters: requesters.map((r) => ({ value: r.requesterName, label: r.requesterName })),
-    currencies: currencies.filter((c) => c.currency).map((c) => ({ value: c.currency!, label: c.currency! })),
-    statuses: REQUEST_STATUSES.map((st) => ({ value: st, label: STATUS_LABELS[st] })),
-    payerEntities: [...payerEntities.map((p) => ({ value: p.id, label: p.name })), { value: 'none', label: 'Not set' }],
-  };
 }
 
 const periodBounds = (p: Period) => ({ gte: new Date(`${p.from}T00:00:00Z`), lt: new Date(Date.parse(p.to) + DAY_MS) });
@@ -174,7 +105,30 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 };
 
-export async function approvalPerformance(period: Period, filters: ReportFilters, now = new Date()) {
+const toHours = (ms: number | null) => (ms === null ? null : Math.round((ms / 3_600_000) * 10) / 10);
+
+// Durations filter in hours; the page shows them as "1 d 4 h".
+export const STAGE_COLUMNS: Column<StageRow>[] = [
+  { key: 'stage', label: 'Stage', kind: 'select', value: (r) => r.label },
+  { key: 'decided', label: 'Decided', kind: 'number', value: (r) => r.completed },
+  { key: 'movedOn', label: 'Moved on', kind: 'number', value: (r) => r.forward },
+  { key: 'returned', label: 'Returned', kind: 'number', value: (r) => r.returned },
+  { key: 'rejected', label: 'Rejected', kind: 'number', value: (r) => r.rejected },
+  { key: 'average', label: 'Average', kind: 'number', unit: 'hours', value: (r) => toHours(r.averageMs) },
+  { key: 'median', label: 'Median', kind: 'number', unit: 'hours', value: (r) => toHours(r.medianMs) },
+  { key: 'longest', label: 'Longest', kind: 'number', unit: 'hours', value: (r) => toHours(r.longestMs) },
+  { key: 'waitingNow', label: 'Waiting now', kind: 'number', value: (r) => r.waitingNow },
+  { key: 'oldestWaiting', label: 'Oldest waiting', kind: 'number', unit: 'hours', value: (r) => toHours(r.oldestWaitingMs) },
+];
+
+export const PERSON_COLUMNS: Column<PersonRow>[] = [
+  { key: 'person', label: 'Person', kind: 'select', value: (r) => r.actor },
+  { key: 'stage', label: 'Stage', kind: 'select', value: (r) => r.stage },
+  { key: 'decisions', label: 'Decisions', kind: 'number', value: (r) => r.decisions },
+  { key: 'decideTime', label: 'Average time to decide', kind: 'number', unit: 'hours', value: (r) => toHours(r.averageMs) },
+];
+
+export async function approvalPerformance(period: Period, p: FilterParams, now = new Date()) {
   const bounds = periodBounds(period);
   const events = await prisma.requestEvent.findMany({
     where: { OR: [{ toStatus: { not: null } }, { eventType: 'paid' }] },
@@ -250,12 +204,13 @@ export async function approvalPerformance(period: Period, filters: ReportFilters
     }))
     .sort((a, b) => a.stage.localeCompare(b.stage) || b.decisions - a.decisions);
 
-  // Column filters: a stage (both tables) and a person.
-  const stageLabel = STAGES.find((x) => x.key === filters.stage)?.label;
+  // Column filters (the stage one applies to both tables).
   return {
-    stages: filters.stage ? stages.filter((s) => s.key === filters.stage) : stages,
-    people: people.filter((p) => (!stageLabel || p.stage === stageLabel) && (!filters.person || p.actor === filters.person)),
-    options: { people: [...new Set(people.map((p) => p.actor))].sort() },
+    stages: applyFilters(stages, STAGE_COLUMNS, p),
+    people: applyFilters(people, PERSON_COLUMNS, p),
+    stageHeaders: STAGE_COLUMNS.map((c) => headerOf(c, stages)),
+    peopleHeaders: PERSON_COLUMNS.map((c) => headerOf(c, people)),
+    chips: chipsFor([...STAGE_COLUMNS, ...PERSON_COLUMNS] as Column<never>[], p),
   };
 }
 
@@ -274,12 +229,25 @@ export interface VendorRegisterRow {
 const bankDetails = (b: { iban: string | null; accountNumber: string | null; swift: string | null; bankCode: string | null }) =>
   [b.iban && `IBAN ${b.iban}`, b.accountNumber && `Acct ${b.accountNumber}`, b.swift, b.bankCode].filter(Boolean).join(' · ') || '—';
 
-export async function vendorRegister(period: Period, filters: ReportFilters) {
+export const VENDOR_COLUMNS: Column<VendorRegisterRow>[] = [
+  { key: 'when', label: 'When', kind: 'date', value: (r) => r.at.toISOString().slice(0, 10) },
+  { key: 'vendor', label: 'Vendor', kind: 'text', value: (r) => r.vendor },
+  { key: 'change', label: 'Change', kind: 'select', value: (r) => r.change },
+  { key: 'bank', label: 'Bank details', kind: 'text', value: (r) => [r.details, r.previous].filter(Boolean).join(' ') },
+  { key: 'by', label: 'By', kind: 'select', value: (r) => r.by },
+  {
+    key: 'evidence',
+    label: 'Evidence',
+    kind: 'text',
+    value: (r) => (r.evidence ? `Request #${r.evidence.number} ${r.evidence.fileName ?? ''}` : ''),
+  },
+];
+
+export async function vendorRegister(period: Period, p: FilterParams) {
   const bounds = periodBounds(period);
   const records = await prisma.beneficiary.findMany({
     where: {
       OR: [{ createdAt: bounds }, { verifiedAt: bounds }, { secondVerifiedAt: bounds }],
-      ...(filters.q && { vendorName: { contains: filters.q, mode: 'insensitive' as const } }),
     },
     include: {
       supersedes: true,
@@ -320,15 +288,13 @@ export async function vendorRegister(period: Period, filters: ReportFilters) {
     }
   }
   rows.sort((a, b) => b.at.getTime() - a.at.getTime());
-  // Column filters on the type of change and who made it (the vendor one is in the query).
-  const byOptions = [...new Set(rows.map((r) => r.by))].sort();
-  const shown = rows.filter((r) => (!filters.change || r.change === filters.change) && (!filters.by || r.by === filters.by));
+  const shown = applyFilters(rows, VENDOR_COLUMNS, p);
 
   const unverifiedNow = await prisma.beneficiary.count({
     where: {
       active: true,
       verified: false,
-      ...(filters.q && { vendorName: { contains: filters.q, mode: 'insensitive' as const } }),
+      ...(p.vendor && { vendorName: { contains: p.vendor, mode: 'insensitive' as const } }),
     },
   });
   return {
@@ -339,7 +305,8 @@ export async function vendorRegister(period: Period, filters: ReportFilters) {
       verifications: shown.filter((r) => r.change === 'Verified' || r.change === 'Second verification').length,
       unverifiedNow,
     },
-    options: { by: byOptions },
+    headers: VENDOR_COLUMNS.map((c) => headerOf(c, rows)),
+    chips: chipsFor(VENDOR_COLUMNS as Column<never>[], p),
   };
 }
 
@@ -349,7 +316,8 @@ export async function vendorRegister(period: Period, filters: ReportFilters) {
 // asked for, approved, paid, still in progress or rejected — and, per
 // request, who raised it and who approved it. Amounts are never added
 // across currencies (this demo has no FX rates), so every total is per
-// currency.
+// currency. The request table's filters narrow the requests the summary is
+// built from; the summary's own number filters then narrow its rows.
 
 export interface SpendRow {
   costCentre: string; // "No cost centre yet" for requests not yet coded
@@ -369,6 +337,7 @@ export interface SpendRequest {
   number: number;
   submittedAt: Date;
   costCentre: string;
+  owner: string;
   requester: string;
   vendor: string;
   amount: string | null;
@@ -383,17 +352,87 @@ export interface SpendRequest {
 
 const NO_COST_CENTRE = 'No cost centre yet';
 const cents = (amount: unknown) => (amount === null || amount === undefined ? 0 : Math.round(Number(amount) * 100));
+const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+export const spendStatus = (r: Pick<SpendRequest, 'status' | 'paymentStatus'>) =>
+  STATUS_LABELS[r.status] + (r.paymentStatus ? ` · ${PAYMENT_STATUS_LABELS[r.paymentStatus]}` : '');
 
-export async function costCentreSpend(period: Period, filters: ReportFilters) {
+export const SPEND_SUMMARY_COLUMNS: Column<SpendRow>[] = [
+  { key: 'costCentre', label: 'Cost centre', kind: 'select', value: (r) => r.costCentre },
+  { key: 'requests', label: 'Requests', kind: 'number', value: (r) => r.requests },
+  { key: 'approved', label: 'Approved', kind: 'number', value: (r) => r.approved },
+  { key: 'inApproval', label: 'In approval', kind: 'number', value: (r) => r.inProgress },
+  { key: 'rejected', label: 'Rejected', kind: 'number', value: (r) => r.rejected },
+  { key: 'approvedAmount', label: 'Approved amount', kind: 'number', value: (r) => r.approvedAmount },
+  { key: 'paidAmount', label: 'Of which paid', kind: 'number', value: (r) => r.paidAmount },
+  { key: 'inApprovalAmount', label: 'In approval amount', kind: 'number', value: (r) => r.inProgressAmount },
+  { key: 'currency', label: 'Currency', kind: 'select', value: (r) => r.currency },
+];
+
+export const SPEND_REQUEST_COLUMNS: Column<SpendRequest>[] = [
+  { key: 'number', label: '#', kind: 'text', value: (r) => `#${r.number}` },
+  { key: 'submitted', label: 'Submitted', kind: 'date', value: (r) => isoDay(r.submittedAt) },
+  { key: 'costCentre', label: 'Cost centre', kind: 'select', value: (r) => r.costCentre },
+  { key: 'requester', label: 'Requester', kind: 'select', value: (r) => r.requester },
+  { key: 'vendor', label: 'Vendor', kind: 'text', value: (r) => r.vendor },
+  { key: 'amount', label: 'Amount', kind: 'number', value: (r) => (r.amount === null ? null : Number(r.amount)) },
+  { key: 'currency', label: 'Currency', kind: 'select', value: (r) => r.currency ?? '—' },
+  { key: 'status', label: 'Status', kind: 'select', value: spendStatus },
+  { key: 'ownerApproval', label: 'Budget owner approval', kind: 'select', value: (r) => r.ownerApproval },
+  { key: 'finalApproval', label: 'Final approval', kind: 'select', value: (r) => r.finalApproval },
+  { key: 'payerEntity', label: 'Payer entity', kind: 'select', value: (r) => r.payerEntity ?? 'Not set' },
+];
+
+// One row per cost centre × currency, added up in cents.
+function summarise(list: SpendRequest[]): SpendRow[] {
+  const rows = new Map<string, SpendRow & { c: Record<'approved' | 'paid' | 'progress', number> }>();
+  for (const r of list) {
+    const currency = r.currency ?? '—';
+    const key = `${r.costCentre}\u0000${currency}`;
+    const row = rows.get(key) ?? {
+      costCentre: r.costCentre, owner: r.owner, currency, requests: 0, approved: 0, approvedAmount: 0, paidAmount: 0,
+      inProgress: 0, inProgressAmount: 0, rejected: 0, c: { approved: 0, paid: 0, progress: 0 },
+    };
+    row.requests++;
+    if (r.status === 'APPROVED') {
+      row.approved++;
+      row.c.approved += cents(r.amount);
+      if (r.paymentStatus === 'PAID') row.c.paid += cents(r.amount);
+    } else if (r.status === 'REJECTED') {
+      row.rejected++;
+    } else {
+      row.inProgress++;
+      row.c.progress += cents(r.amount);
+    }
+    rows.set(key, row);
+  }
+  return [...rows.values()]
+    .map(({ c, ...rest }) => ({ ...rest, approvedAmount: c.approved / 100, paidAmount: c.paid / 100, inProgressAmount: c.progress / 100 }))
+    .sort((a, b) =>
+      a.costCentre === NO_COST_CENTRE ? 1 : b.costCentre === NO_COST_CENTRE ? -1 : a.costCentre.localeCompare(b.costCentre) || a.currency.localeCompare(b.currency)
+    );
+}
+
+// Totals per currency over the summary rows shown.
+function totalsOf(rows: SpendRow[]): SpendRow[] {
+  const totals = new Map<string, SpendRow>();
+  const add = (a: number, b: number) => Math.round((a + b) * 100) / 100;
+  for (const row of rows) {
+    const t = totals.get(row.currency) ?? { ...row, costCentre: 'Total', owner: '', requests: 0, approved: 0, approvedAmount: 0, paidAmount: 0, inProgress: 0, inProgressAmount: 0, rejected: 0 };
+    t.requests += row.requests;
+    t.approved += row.approved;
+    t.approvedAmount = add(t.approvedAmount, row.approvedAmount);
+    t.paidAmount = add(t.paidAmount, row.paidAmount);
+    t.inProgress += row.inProgress;
+    t.inProgressAmount = add(t.inProgressAmount, row.inProgressAmount);
+    t.rejected += row.rejected;
+    totals.set(row.currency, t);
+  }
+  return [...totals.values()].sort((a, b) => a.currency.localeCompare(b.currency));
+}
+
+export async function costCentreSpend(period: Period, p: FilterParams) {
   const requests = await prisma.paymentRequest.findMany({
-    where: {
-      AND: [
-        { createdAt: periodBounds(period) },
-        requestFilterWhere(filters),
-        ...(REQUEST_STATUSES.includes(filters.status as RequestStatus) ? [{ status: filters.status as RequestStatus }] : []),
-        ...(filters.payerEntity ? [{ payerEntityId: filters.payerEntity === 'none' ? null : filters.payerEntity }] : []),
-      ],
-    },
+    where: { createdAt: periodBounds(period) },
     include: {
       costCentre: true,
       payerEntity: true,
@@ -422,6 +461,7 @@ export async function costCentreSpend(period: Period, filters: ReportFilters) {
       number: r.number,
       submittedAt: r.createdAt,
       costCentre: r.costCentre?.name ?? NO_COST_CENTRE,
+      owner: r.costCentre ? ownerOf(r.costCentre) : '—',
       requester: r.requesterName,
       vendor: r.vendorName ?? '—',
       amount: r.amount?.toString() ?? null,
@@ -435,54 +475,15 @@ export async function costCentreSpend(period: Period, filters: ReportFilters) {
     };
   });
 
-  // One row per cost centre × currency, in cents while adding up.
-  const rows = new Map<string, SpendRow & { c: Record<'approved' | 'paid' | 'progress', number> }>();
-  const add = (costCentre: string, owner: string, r: (typeof requests)[number]) => {
-    const currency = r.currency ?? '—';
-    const key = `${costCentre}\u0000${currency}`;
-    const row = rows.get(key) ?? {
-      costCentre, owner, currency, requests: 0, approved: 0, approvedAmount: 0, paidAmount: 0,
-      inProgress: 0, inProgressAmount: 0, rejected: 0, c: { approved: 0, paid: 0, progress: 0 },
-    };
-    row.requests++;
-    if (r.status === 'APPROVED') {
-      row.approved++;
-      row.c.approved += cents(r.amount);
-      if (r.paymentStatus === 'PAID') row.c.paid += cents(r.amount);
-    } else if (r.status === 'REJECTED') {
-      row.rejected++;
-    } else {
-      row.inProgress++;
-      row.c.progress += cents(r.amount);
-    }
-    rows.set(key, row);
+  const shownRequests = applyFilters(list, SPEND_REQUEST_COLUMNS, p);
+  const byCostCentre = applyFilters(summarise(shownRequests), SPEND_SUMMARY_COLUMNS, p);
+  const allSummary = summarise(list);
+  return {
+    byCostCentre,
+    totals: totalsOf(byCostCentre),
+    requests: shownRequests,
+    summaryHeaders: SPEND_SUMMARY_COLUMNS.map((c) => headerOf(c, allSummary)),
+    requestHeaders: SPEND_REQUEST_COLUMNS.map((c) => headerOf(c, list)),
+    chips: chipsFor([...SPEND_SUMMARY_COLUMNS, ...SPEND_REQUEST_COLUMNS] as Column<never>[], p),
   };
-  for (const r of requests) {
-    add(r.costCentre?.name ?? NO_COST_CENTRE, r.costCentre ? ownerOf(r.costCentre) : '—', r);
-  }
-  const finish = (row: SpendRow & { c: Record<'approved' | 'paid' | 'progress', number> }): SpendRow => {
-    const { c, ...rest } = row;
-    return { ...rest, approvedAmount: c.approved / 100, paidAmount: c.paid / 100, inProgressAmount: c.progress / 100 };
-  };
-  const byCostCentre = [...rows.values()]
-    .map(finish)
-    .sort((a, b) =>
-      a.costCentre === NO_COST_CENTRE ? 1 : b.costCentre === NO_COST_CENTRE ? -1 : a.costCentre.localeCompare(b.costCentre) || a.currency.localeCompare(b.currency)
-    );
-
-  // Totals per currency across every cost centre.
-  const totals = new Map<string, SpendRow>();
-  for (const row of byCostCentre) {
-    const t = totals.get(row.currency) ?? { ...row, costCentre: 'All cost centres', owner: '', requests: 0, approved: 0, approvedAmount: 0, paidAmount: 0, inProgress: 0, inProgressAmount: 0, rejected: 0 };
-    t.requests += row.requests;
-    t.approved += row.approved;
-    t.approvedAmount = Math.round((t.approvedAmount + row.approvedAmount) * 100) / 100;
-    t.paidAmount = Math.round((t.paidAmount + row.paidAmount) * 100) / 100;
-    t.inProgress += row.inProgress;
-    t.inProgressAmount = Math.round((t.inProgressAmount + row.inProgressAmount) * 100) / 100;
-    t.rejected += row.rejected;
-    totals.set(row.currency, t);
-  }
-
-  return { byCostCentre, totals: [...totals.values()].sort((a, b) => a.currency.localeCompare(b.currency)), requests: list };
 }
