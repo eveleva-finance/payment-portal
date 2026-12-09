@@ -250,7 +250,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               <tr>
                 <th>#</th>
                 <th>Vendor</th>
-                <th>Amount</th>
+                <th className="amount-col">Amount</th>
+                <th>Currency</th>
                 <th>Status</th>
                 <th>Payment</th>
                 <th>Payment date</th>
@@ -339,7 +340,8 @@ function RequestRow({
           {request.noInvoice && <span className="hint ml-sm">no invoice</span>}
         </>
       )}
-      {cell(formatMoney(request.amount?.toString(), request.currency), 'mono')}
+      {cell(formatMoney(request.amount?.toString(), null), 'mono amount-col')}
+      {cell(request.currency ?? <span className="muted">—</span>, 'mono')}
       {cell(<span className={`status-pill status-${request.status}`}>{STATUS_LABELS[request.status]}</span>)}
       {cell(
         request.paymentStatus ? (
