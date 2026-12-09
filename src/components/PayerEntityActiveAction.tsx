@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import IconButton from './IconButton';
 
 export default function PayerEntityActiveAction({ id, name, active }: { id: string; name: string; active: boolean }) {
   const router = useRouter();
@@ -29,11 +30,19 @@ export default function PayerEntityActiveAction({ id, name, active }: { id: stri
   }
 
   return (
-    <div>
-      <button type="button" className="secondary" disabled={busy} onClick={toggle}>
-        {busy ? '…' : active ? 'Deactivate' : 'Activate'}
-      </button>
-      {error && <div className="field-error">{error}</div>}
+    <div className="row-actions">
+      <IconButton
+        icon={active ? 'deactivate' : 'activate'}
+        label={active ? 'Deactivate payer entity' : 'Activate payer entity'}
+        tone={active ? 'danger' : 'success'}
+        disabled={busy}
+        onClick={toggle}
+      />
+      {error && (
+        <div className="hint" style={{ color: 'var(--red)' }}>
+          {error}
+        </div>
+      )}
     </div>
   );
 }

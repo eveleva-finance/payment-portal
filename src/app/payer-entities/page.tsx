@@ -44,7 +44,7 @@ export default async function PayerEntitiesPage() {
                 <th>Status</th>
                 <th>Requests</th>
                 <th>Added</th>
-                {canManage && <th>Activate or deactivate</th>}
+                {canManage && <th></th>}
               </tr>
             </thead>
             <tbody>
