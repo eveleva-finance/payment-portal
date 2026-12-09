@@ -68,7 +68,7 @@ export default async function PayerEntitiesPage() {
                       <span className="muted">—</span>
                     )}
                   </td>
-                  <td className="mono">{e.currency ?? <span className="muted">—</span>}</td>
+                  <td>{e.currency ?? <span className="muted">—</span>}</td>
                   <td>
                     <span className={`status-pill ${e.active ? 'status-APPROVED' : 'status-EXTRACTING'}`}>
                       {e.active ? 'Active' : 'Inactive'}

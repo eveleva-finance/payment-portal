@@ -94,8 +94,8 @@ export default async function MandatesPage() {
                 <tr key={m.id} className={isCfo && m.status === 'PENDING_CFO' ? 'needs-action' : undefined}>
                   <td>{m.name}</td>
                   <td>{m.beneficiary.vendorName}</td>
-                  <td className="mono amount-col">{formatMoney(m.amount.toString(), null)}</td>
-                  <td className="mono">{m.currency}</td>
+                  <td className="amount-col">{formatMoney(m.amount.toString(), null)}</td>
+                  <td>{m.currency}</td>
                   <td>
                     {PERIODICITY[m.periodicity]}, max {m.maxDrawsPerPeriod}
                     <div className="hint">±{m.tolerancePct.toString()}% tolerance</div>

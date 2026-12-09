@@ -24,7 +24,7 @@ export default async function AccountPage() {
             </tr>
             <tr>
               <th>Email</th>
-              <td className="mono">{user.email}</td>
+              <td>{user.email}</td>
             </tr>
             <tr>
               <th>Role</th>

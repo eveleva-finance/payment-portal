@@ -22,7 +22,7 @@ function SpendCells({ row }: { row: SpendRow }) {
       <td className="num nowrap">{money(row.approvedAmount)}</td>
       <td className="num nowrap">{money(row.paidAmount)}</td>
       <td className="num nowrap">{money(row.inProgressAmount)}</td>
-      <td className="mono">{row.currency}</td>
+      <td>{row.currency}</td>
     </>
   );
 }
@@ -101,7 +101,7 @@ export default async function CostCentreSpendPage({
             )}
             {requests.map((r) => (
               <tr key={r.id}>
-                <td className="mono">
+                <td>
                   <Link href={`/requests/${r.id}`}>#{r.number}</Link>
                 </td>
                 <td className="nowrap">{formatDate(r.submittedAt)}</td>
@@ -109,7 +109,7 @@ export default async function CostCentreSpendPage({
                 <td>{r.requester}</td>
                 <td>{r.vendor}</td>
                 <td className="num nowrap">{formatMoney(r.amount, null)}</td>
-                <td className="mono">{r.currency ?? '—'}</td>
+                <td>{r.currency ?? '—'}</td>
                 <td className="nowrap">
                   {STATUS_LABELS[r.status]}
                   {r.paymentStatus && <div className="muted small">{PAYMENT_STATUS_LABELS[r.paymentStatus]}</div>}

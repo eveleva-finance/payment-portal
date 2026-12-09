@@ -328,7 +328,7 @@ function RequestRow({
   );
   return (
     <tr className="clickable-row">
-      {cell(`#${request.number}`, 'mono', true)}
+      {cell(`#${request.number}`, undefined, true)}
       {cell(
         <>
           {request.vendorName ?? <span className="muted">—</span>}
@@ -340,8 +340,8 @@ function RequestRow({
           {request.noInvoice && <span className="hint ml-sm">no invoice</span>}
         </>
       )}
-      {cell(formatMoney(request.amount?.toString(), null), 'mono amount-col')}
-      {cell(request.currency ?? <span className="muted">—</span>, 'mono')}
+      {cell(formatMoney(request.amount?.toString(), null), 'amount-col')}
+      {cell(request.currency ?? <span className="muted">—</span>)}
       {cell(<span className={`status-pill status-${request.status}`}>{STATUS_LABELS[request.status]}</span>)}
       {cell(
         request.paymentStatus ? (

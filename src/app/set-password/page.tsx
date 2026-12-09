@@ -55,7 +55,7 @@ export default async function SetPasswordPage({ searchParams }: { searchParams: 
                 </tr>
                 <tr>
                   <th>Email</th>
-                  <td className="mono">{link.user.email}</td>
+                  <td>{link.user.email}</td>
                 </tr>
                 <tr>
                   <th>Role</th>
