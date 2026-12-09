@@ -250,7 +250,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               <tr>
                 <th>#</th>
                 <th>Vendor</th>
-                <th>Amount</th>
+                <th className="amount-col">Amount</th>
+                <th>Currency</th>
                 <th>Status</th>
                 <th>Payment</th>
                 <th>Payment date</th>
@@ -327,7 +328,7 @@ function RequestRow({
   );
   return (
     <tr className="clickable-row">
-      {cell(`#${request.number}`, 'mono', true)}
+      {cell(`#${request.number}`, undefined, true)}
       {cell(
         <>
           {request.vendorName ?? <span className="muted">—</span>}
@@ -339,7 +340,8 @@ function RequestRow({
           {request.noInvoice && <span className="hint ml-sm">no invoice</span>}
         </>
       )}
-      {cell(formatMoney(request.amount?.toString(), request.currency), 'mono')}
+      {cell(formatMoney(request.amount?.toString(), null), 'amount-col')}
+      {cell(request.currency ?? <span className="muted">—</span>)}
       {cell(<span className={`status-pill status-${request.status}`}>{STATUS_LABELS[request.status]}</span>)}
       {cell(
         request.paymentStatus ? (

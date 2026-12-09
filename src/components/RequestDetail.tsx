@@ -228,7 +228,7 @@ export default function RequestDetail({
   return (
     <>
       <h1>
-        Request <span className="mono">#{request.number}</span>{' '}
+        Request #{request.number}{' '}
         <span className={`status-pill status-${request.status}`}>{STATUS_LABELS[request.status]}</span>
         {request.paymentStatus && (
           <>
@@ -552,7 +552,6 @@ function ReadOnlyFields({
         <tbody>
           {FIELD_META.map((f) => {
             const monoFields: FieldKey[] = [
-              'amount',
               'invoiceNumber',
               'vendorIban',
               'vendorAccountNumber',

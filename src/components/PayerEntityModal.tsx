@@ -147,7 +147,6 @@ export default function PayerEntityModal({ entity }: { entity?: PayerEntityField
                 <label htmlFor={`${idp}-currency`}>Base currency</label>
                 <input
                   type="text"
-                  className="mono"
                   {...field('currency')}
                   maxLength={3}
                   list={`${idp}-currencies`}

@@ -80,7 +80,7 @@ export default async function UsersPage() {
                     {u.name}
                     {u.id === me.id && <span className="hint ml-sm">(you)</span>}
                   </td>
-                  <td className="mono">{u.email}</td>
+                  <td>{u.email}</td>
                   <td title={ROLE_DESCRIPTIONS[u.role]}>
                     {ROLE_LABELS[u.role]}
                     {u.role === 'BUDGET_OWNER' &&

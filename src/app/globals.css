@@ -37,6 +37,8 @@ html, body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  /* One font everywhere; digits all the same width so amounts and dates line up in columns. */
+  font-variant-numeric: tabular-nums;
 }
 
 a { color: var(--accent); text-decoration: none; }
@@ -334,10 +336,8 @@ td.nowrap, td button { white-space: nowrap; }
 
 .status-pill {
   display: inline-block;
-  font-family: var(--font-mono), monospace;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: .02em;
+  font-size: 11.5px;
+  font-weight: 600;
   padding: 2px 8px;
   border-radius: 3px;
   white-space: nowrap;
@@ -552,6 +552,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   color: var(--muted);
 }
 
+/* Monospace only for technical codes, where every character must be told apart (IBAN, SWIFT, tax ID, hashes, config keys). */
 .mono { font-family: var(--font-mono), ui-monospace, monospace; font-size: 13px; }
 .muted { color: var(--muted); }
 .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
@@ -642,7 +643,7 @@ a.report-stat:hover { background: var(--bg); text-decoration: none; }
 .export-pop a:hover, .export-pop button:hover, .export-pop a:focus-visible, .export-pop button:focus-visible { background: var(--bg); text-decoration: none; outline: none; }
 .export-label { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
 .export-divider { height: 1px; margin: 6px 4px; background: var(--border); }
-.file-badge { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 26px; border-radius: 5px; font-family: var(--font-mono), ui-monospace, monospace; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; }
+.file-badge { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 26px; border-radius: 5px; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; }
 .file-badge.xlsx { background: var(--green-bg); color: var(--green); }
 .file-badge.csv { background: var(--blue-bg); color: var(--blue); }
 .file-badge.pdf { background: var(--red-bg); color: var(--red); }
@@ -663,3 +664,6 @@ a.report-stat:hover { background: var(--bg); text-decoration: none; }
 /* Section headings inside a longer modal form (the payer entity card). */
 .form-section { margin: 18px 0 10px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text); }
 .form-section:first-of-type { margin-top: 0; padding-top: 0; border-top: none; }
+
+/* Requests list and Mandates: amounts right-aligned on one line; the currency has its own column. */
+th.amount-col, td.amount-col { text-align: right; white-space: nowrap; }
