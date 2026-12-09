@@ -31,7 +31,7 @@ export default async function PayerEntitiesPage() {
           {canManage ? (
             <PayerEntityCreateModal />
           ) : (
-            <span className="hint">Only the Financial Controller or a Super Admin can add one.</span>
+            <span className="hint">Only the Financial Controller, the Payment Officer or a Super Admin can add one.</span>
           )}
         </div>
         {entities.length === 0 ? (

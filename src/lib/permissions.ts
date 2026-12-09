@@ -77,15 +77,14 @@ export function canManageCostCentres(user: CurrentUser): boolean {
   return user.role === 'SUPER_ADMIN';
 }
 
-// Payer entities (not specified by the design doc): the page is for the
-// Super Admin, the FC and the Payment Officer; the first two maintain the
-// list, the Payment Officer only looks it up.
+// Payer entities (not specified by the design doc): the Super Admin, the
+// FC and the Payment Officer see the page and maintain the list.
 export const PAYER_ENTITY_VIEW_ROLES = ['SUPER_ADMIN', 'FINANCIAL_CONTROLLER', 'PAYMENT_OFFICER'] as const;
 export function canViewPayerEntities(user: CurrentUser): boolean {
   return (PAYER_ENTITY_VIEW_ROLES as readonly string[]).includes(user.role);
 }
 export function canManagePayerEntities(user: CurrentUser): boolean {
-  return isFinancialController(user) || user.role === 'SUPER_ADMIN';
+  return canViewPayerEntities(user);
 }
 
 // Thresholds (routing_config): §3 says "editable by the CEO and the CFO and
